@@ -15,6 +15,9 @@ from unittest import mock
 
 from n1ght_stream_bot.adapters import KickAdapter, TwitchAdapter
 from n1ght_stream_bot.dashboard import STATIC, make_handler
+from _ensure_icons import ensure_icons
+
+ensure_icons()
 from n1ght_stream_bot.engine import ChatMessage
 from n1ght_stream_bot.features import InteractiveEngine, PointsStore
 from n1ght_stream_bot.giveaway import (GiveawayManager, battle_duration,

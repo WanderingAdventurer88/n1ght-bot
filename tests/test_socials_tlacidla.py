@@ -13,6 +13,9 @@ from n1ght_stream_bot import bot as bot_module
 from n1ght_stream_bot.config import DEFAULT_CONFIG
 from n1ght_stream_bot.dashboard import make_handler
 from n1ght_stream_bot.outro import OutroManager
+from _ensure_icons import ensure_icons
+
+ensure_icons()
 
 ROOT = Path(__file__).resolve().parent.parent
 

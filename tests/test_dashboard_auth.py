@@ -13,6 +13,9 @@ from unittest import mock
 from n1ght_stream_bot import auth, secrets_store
 from n1ght_stream_bot.dashboard import make_handler
 from n1ght_stream_bot.widgets import WidgetManager
+from _ensure_icons import ensure_icons
+
+ensure_icons()
 
 
 def free_port() -> int:
