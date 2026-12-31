@@ -1,0 +1,23 @@
+# Šablóna systemd služby pre N1GHT stream bota (server režim).
+# Na Muse VM sa nepoužíva (user systemd tam nemá bus a egress proxy sa
+# mení) – tam beží watchdog.sh cez Muse cron ako Discord bot.
+# Na vlastnom VPS: uprav cesty, skopíruj do /etc/systemd/system/,
+# systemctl daemon-reload && systemctl enable --now n1ght-stream-bot
+# Logy: journalctl -u n1ght-stream-bot -f
+
+[Unit]
+Description=N1GHT stream bot (Kick/Twitch/YouTube, server režim)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/n1ght-stream-bot
+Environment=N1GHT_SERVER_MODE=1
+ExecStart=/usr/bin/python3 /opt/n1ght-stream-bot/main.py --server
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target
