@@ -1,0 +1,949 @@
+<!doctype html>
+<html lang="sk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="N1GHT Bot">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<title>N1GHT Bot – ovládanie</title>
+<style>
+:root{--bg:#0a0a0c;--card:#15151a;--line:#2a2a33;--text:#f2f2f5;--muted:#9a9aa8;--red:#e11d48;--red-soft:rgba(225,29,72,.14);--green:#22c55e;--amber:#f59e0b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,Segoe UI,Arial,sans-serif}
+header{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+h1{margin:0;font-size:26px;letter-spacing:1px}h1 span{color:var(--red)}
+#header-status{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.layout{display:grid;grid-template-columns:232px minmax(0,1fr);max-width:1280px;margin:0 auto;align-items:start}
+aside{position:sticky;top:0;padding:18px 14px;display:flex;flex-direction:column;gap:6px;max-height:100vh;overflow:auto}
+nav{display:flex;flex-direction:column;gap:6px}
+.tab{background:transparent;color:var(--muted);text-align:left;padding:11px 14px;border-radius:10px;border:1px solid transparent;font-weight:600;display:flex;gap:10px;align-items:center;width:100%;font-size:15px}
+.tab:hover{color:var(--text);background:var(--card)}
+.tab.active{color:#fff;background:var(--red-soft);border-color:rgba(225,29,72,.45);box-shadow:inset 3px 0 0 var(--red)}
+.sidebar-status{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.sidebar-status h3{margin:0 6px 8px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
+.status-line{display:flex;align-items:center;gap:8px;font-size:14px;padding:5px 6px;color:var(--muted)}
+.dot{width:9px;height:9px;border-radius:50%;background:#55555f;flex:none}
+.dot.on{background:var(--green);box-shadow:0 0 8px rgba(34,197,94,.7)}
+.dot.warn{background:var(--amber);box-shadow:0 0 8px rgba(245,158,11,.7)}
+main{padding:20px 20px 28px;display:block;min-width:0}
+.panel{display:none;gap:18px}
+.panel.active{display:grid}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+h2{margin:0 0 12px;font-size:18px}.muted{color:var(--muted);font-size:14px}
+label{display:block;font-size:14px;margin:10px 0 4px;color:var(--muted)}
+input,textarea,select{width:100%;background:#0f0f13;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:700px){.row{grid-template-columns:1fr}}
+.item{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+button{background:var(--red);color:#fff;border:0;border-radius:9px;padding:10px 16px;cursor:pointer;font-weight:600}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+.switch{display:flex;gap:8px;align-items:center}.switch input{width:auto}
+#logs{background:#0f0f13;border:1px solid var(--line);border-radius:10px;padding:12px;height:420px;overflow:auto;font-family:monospace;font-size:13px;white-space:pre-wrap}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:99px;background:#26262f;font-size:13px}
+.savebar{position:sticky;bottom:14px;margin-top:18px;background:rgba(21,21,26,.94);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;z-index:5}
+.savebar.hidden{display:none}
+#update-banner{display:none;margin:14px auto 0;max-width:1232px;background:linear-gradient(90deg,rgba(225,29,72,.22),rgba(225,29,72,.08));border:1px solid rgba(225,29,72,.55);border-radius:12px;padding:14px 18px;align-items:center;gap:14px;flex-wrap:wrap}
+#update-banner.show{display:flex}
+#update-banner .grow{flex:1;min-width:220px}
+#quick-actions{display:none}
+#quick-actions-card{display:none}
+@media(max-width:820px){#quick-actions-card{display:block}}
+.gw-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.qr-box{background:#fff;border-radius:12px;padding:10px;width:230px;max-width:70vw}
+.qr-box img{display:block;width:100%;height:auto}
+@media(max-width:820px){
+ .layout{grid-template-columns:1fr}
+ aside{top:0;z-index:10;background:var(--bg);flex-direction:row;overflow-x:auto;padding:8px;max-height:none;border-bottom:1px solid var(--line);-webkit-overflow-scrolling:touch}
+ nav{display:contents}
+ .tab{width:auto;white-space:nowrap;padding:12px 14px;min-height:48px;font-size:15px}
+ .sidebar-status{display:none}
+ main{padding:12px 12px calc(20px + env(safe-area-inset-bottom))}
+ header{padding:12px 14px}
+ h1{font-size:22px}
+ #header-status{margin-left:0}
+ .card{padding:14px;border-radius:12px}
+ button{min-height:48px;padding:12px 16px;font-size:15px}
+ input,textarea,select{font-size:16px;padding:12px;min-height:48px}
+ .switch{min-height:44px}
+ .switch input{min-height:0;width:22px;height:22px;flex:none}
+ #quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+ #quick-actions button{width:100%}
+ .gw-actions{display:grid;grid-template-columns:1fr 1fr}
+ .gw-actions button{width:100%}
+ #logs{height:62vh;font-size:12px}
+ #gw-winner-messages{max-height:46vh!important;font-size:15px!important}
+ .savebar{bottom:calc(10px + env(safe-area-inset-bottom))}
+ .savebar button{flex:1}
+ .qr-box{margin:0 auto}
+}
+</style></head><body>
+<header><h1>N1GHT <span>BOT</span></h1><div class="muted">ovládanie pre Kick · Twitch · YouTube</div><div id="header-status"></div></header>
+<div id="update-banner" role="alert">
+<div class="grow"><b>🔄 Dostupná aktualizácia <span id="update-version"></span></b>
+<div class="muted" id="update-notes"></div></div>
+<button id="update-apply" onclick="applyUpdate()">Aktualizovať</button>
+<button class="ghost" onclick="document.getElementById('update-banner').classList.remove('show')">Neskôr</button>
+</div>
+<div class="layout">
+<aside>
+<nav>
+<button type="button" class="tab active" data-tab="prehlad" onclick="showTab('prehlad')"><span>📊</span>Prehľad</button>
+<button type="button" class="tab" data-tab="prikazy" onclick="showTab('prikazy')"><span>💬</span>Príkazy</button>
+<button type="button" class="tab" data-tab="casovane" onclick="showTab('casovane')"><span>⏰</span>Časované správy</button>
+<button type="button" class="tab" data-tab="moderovanie" onclick="showTab('moderovanie')"><span>🛡️</span>Moderovanie</button>
+<button type="button" class="tab" data-tab="hry" onclick="showTab('hry')"><span>🎮</span>Hry a body</button>
+<button type="button" class="tab" data-tab="song" onclick="showTab('song')"><span>🎵</span>Song request</button>
+<button type="button" class="tab" data-tab="notifikacie" onclick="showTab('notifikacie')"><span>🔔</span>Notifikácie</button>
+<button type="button" class="tab" data-tab="giveaway" onclick="showTab('giveaway')"><span>🎁</span>Giveaway</button>
+<button type="button" class="tab" data-tab="widgety" onclick="showTab('widgety')"><span>🧩</span>Widgety</button>
+<button type="button" class="tab" data-tab="setup" onclick="showTab('setup')"><span>🔌</span>Setup / Pripojenie</button>
+<button type="button" class="tab" data-tab="logy" onclick="showTab('logy')"><span>📋</span>Logy</button>
+</nav>
+<div class="sidebar-status"><h3>Stav platforiem</h3>
+<div id="sidebar-status-list"><div class="status-line">Načítavam…</div></div>
+<div class="status-line muted" id="bot-version"></div>
+<div id="sidebar-widgets"></div></div>
+</aside>
+<main>
+<div class="panel active" id="panel-prehlad">
+<section class="card" id="quick-actions-card"><h2>⚡ Rýchle akcie</h2>
+<div id="quick-actions">
+<button onclick="showTab('giveaway')">🎁 Giveaway</button>
+<button onclick="showTab('giveaway');setTimeout(()=>$('gw-winner-panel').scrollIntoView({behavior:'smooth'}),50)">🏆 Panel víťaza</button>
+<button onclick="showTab('logy')">📋 Logy</button>
+<button onclick="showTab('setup')">📱 Mobil / Setup</button>
+</div></section>
+<section class="card"><h2>📊 Stav platforiem</h2><div id="status">Načítavam…</div></section>
+
+<section class="card"><h2>🌐 Platformy</h2>
+<p class="muted">Platforma musí byť <b>zaškrtnutá</b>, inak bot jej príkazy a udalosti
+ignoruje (aj keď je pripojená v kategórii 🔌 Setup). Po zmene klikni <b>Uložiť nastavenia</b>. Pripojenie platformy v kategórii 🔌 Setup ju zapne automaticky.</p>
+<div id="platforms"></div></section>
+</div>
+
+<div class="panel" id="panel-prikazy">
+<section class="card"><h2>💬 Príkazy</h2><div id="commands"></div>
+<button class="ghost" onclick="addCommand()">+ Pridať príkaz</button></section>
+</div>
+
+<div class="panel" id="panel-casovane">
+<section class="card"><h2>⏰ Časované správy</h2><div id="timers"></div>
+<button class="ghost" onclick="addTimer()">+ Pridať časovač</button></section>
+</div>
+
+<div class="panel" id="panel-moderovanie">
+<section class="card"><h2>🛡️ Moderácia</h2>
+<label class="switch"><input type="checkbox" id="mod-enabled"> Moderácia zapnutá</label>
+<div class="row"><div><label>Timeout (sekundy)</label><input type="number" id="mod-timeout"></div>
+<div><label>Zakázané slová (oddeľ čiarkou)</label><input id="mod-banned"></div></div>
+<div class="row"><div><label class="switch"><input type="checkbox" id="mod-caps"> Blokovať CAPS</label></div>
+<div><label class="switch"><input type="checkbox" id="mod-links"> Blokovať cudzie linky</label></div></div>
+<label>Varovná správa ({user} = meno)</label><input id="mod-warning"></section>
+</div>
+
+<div class="panel" id="panel-hry">
+<section class="card"><h2>🎮 Hry o body</h2>
+<label class="switch"><input type="checkbox" id="games-enabled"> Hry zapnuté (!kocky, !coinflip, !duel, !kviz, !loteria, !body, !topbody, !obchod)</label>
+<div id="games-plats"></div>
+<div class="row"><div><label>Štartovné body</label><input type="number" id="games-start"></div>
+<div><label>Cooldown (s)</label><input type="number" id="games-cd"></div></div>
+<div class="row"><div><label>Min. stávka</label><input type="number" id="games-min"></div>
+<div><label>Max. stávka</label><input type="number" id="games-max"></div></div>
+<p class="muted">Minihry: <b>!duel @meno &lt;stavka&gt;</b> (prijatie !prijat, odmietnutie !odmietnut, výzva vyprší po minúte a stávka sa vráti), <b>!kviz</b> (otázka o body, prvý správny v chate vyhráva, cooldown 5 minút, moderátor hneď), <b>!loteria &lt;stavka&gt;</b> (prihlasovanie minútu, jeden vstup na meno, víťaz berie bank). Zoznam príkazov pre divákov: <b>!help</b>.</p></section>
+
+<section class="card"><h2>🛒 Obchod za body</h2>
+<p class="muted">Diváci kupujú cez <b>!kupit &lt;polozka&gt;</b>, ceny ukáže <b>!obchod</b>. Shoutout bot pošle hneď sám, výber hry a vlastný príkaz sa zaznamenajú nižšie, aby si ich vybavil.</p>
+<div class="row"><div><label>Cena: shoutout</label><input type="number" id="shop-shoutout"></div>
+<div><label>Cena: vyber-hry</label><input type="number" id="shop-vyber-hry"></div>
+<div><label>Cena: vlastny-prikaz</label><input type="number" id="shop-vlastny-prikaz"></div></div>
+<h3>Nákupy</h3><div id="shop-purchases" class="muted">Zatiaľ žiadne nákupy.</div></section>
+
+<section class="card"><h2>🔮 Predpovede a ankety</h2>
+<label class="switch"><input type="checkbox" id="pred-enabled"> Zapnuté (!predpoved, !tip, !anketa, !hlas – spúšťa moderátor)</label>
+<div id="pred-plats"></div>
+<div class="row"><div><label>Min. stávka (body)</label><input type="number" id="pred-min"></div>
+<div><label>Max. stávka (body)</label><input type="number" id="pred-max"></div></div></section>
+</div>
+
+<div class="panel" id="panel-song">
+<section class="card"><h2>🎵 Song request</h2>
+<label class="switch"><input type="checkbox" id="sr-enabled"> Zapnuté (!sr, !fronta, !skip pre moderátorov)</label>
+<div id="sr-plats"></div>
+<div class="row"><div><label>Max. piesní vo fronte</label><input type="number" id="sr-maxqueue"></div>
+<div><label>Max. piesní na používateľa</label><input type="number" id="sr-maxuser"></div></div>
+<div class="row"><div><label>Cooldown (s)</label><input type="number" id="sr-cd"></div><div></div></div>
+<div id="sr-status" class="muted"></div></section>
+</div>
+
+<div class="panel" id="panel-notifikacie">
+<section class="card"><h2>👋 Uvítanie nových divákov</h2>
+<p class="muted">Keď divák prvýkrát napíše do chatu (Kick, Twitch aj YouTube),
+bot ho raz privíta @menom. Uvítaní si pamätá aj po reštarte, moderátori
+a ty sa nevítajú. Cooldown chráni chat pred spamom, keď raid prinesie
+veľa nových ľudí naraz.</p>
+<label class="switch"><input type="checkbox" id="welcome-enabled"> Uvítanie zapnuté</label>
+<label>Text uvítania ({user} = meno diváka)</label><input id="welcome-message">
+<label>Cooldown medzi uvítaniami (sekundy)</label>
+<input type="number" id="welcome-cooldown" min="0" max="3600"></section>
+
+<section class="card"><h2>🚨 Shoutout pri raide</h2>
+<p class="muted">Keď príde raid, bot poďakuje v chate a dá odkaz na kanál
+raidera. Funguje na Twitchi (EventSub); Kick oficiálny raid webhook
+neposiela, tam sa raid automaticky zistiť nedá.</p>
+<label class="switch"><input type="checkbox" id="raid-enabled"> Raid shoutout zapnutý</label>
+<label>Text shoutoutu ({user} = raider, {viewers} = počet divákov, {url} = odkaz na jeho kanál)</label>
+<input id="raid-message"></section>
+
+<section class="card"><h2>🔔 Kick notifikácie</h2>
+<label>Follow</label><input id="note-follow"><label>Sub</label><input id="note-sub">
+<label>Gift sub</label><input id="note-gift">
+<label class="switch"><input type="checkbox" id="note-discord"> Posielať aj na Discord (webhook z env)</label></section>
+</div>
+
+<div class="panel" id="panel-giveaway">
+<section class="card"><h2>🎁 Giveaway</h2>
+<div class="row">
+<div><label>Cena</label><input id="gw-prize" placeholder="napr. Steam kľúč / 10 €"></div>
+<div><label>Kľúčové slovo</label><input id="gw-keyword" value="!giveaway"></div>
+<div><label>Trvanie prihlasovania (minúty, 0 = bez limitu)</label><input id="gw-duration" type="number" value="10"></div>
+<div><label>Minimálne body (0 = bez podmienky)</label><input id="gw-minpoints" type="number" value="0"></div>
+</div>
+<label class="switch"><input type="checkbox" id="gw-subs"> Len pre subov/členov
+<span class="muted">(follower sa z chatu overiť nedá, platformy to neposielajú)</span></label>
+<label class="switch"><input type="checkbox" id="gw-confirm" checked> Potvrdzovať prihlásenie v chate</label>
+<div class="row">
+<div><label>Šance pri losovaní</label>
+<select id="gw-chance" onchange="gwChanceChanged()">
+<option value="equal">Rovnaká šanca pre všetkých</option>
+<option value="tier" selected>Šance podľa tieru suba</option>
+</select>
+<span class="muted" id="gw-chance-msg"></span></div>
+<div id="gw-tier-wrap"><label>Váhy tierov suba (× šanca oproti ostatným)</label>
+<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+<div><label>Tier 1</label>
+<input id="gw-tier1" type="number" value="1.2" min="1" max="10" step="0.1" onchange="saveChanceSettings()"></div>
+<div><label>Tier 2</label>
+<input id="gw-tier2" type="number" value="1.4" min="1" max="10" step="0.1" onchange="saveChanceSettings()"></div>
+<div><label>Tier 3</label>
+<input id="gw-tier3" type="number" value="1.6" min="1" max="10" step="0.1" onchange="saveChanceSettings()"></div>
+</div></div>
+</div>
+<p class="muted">Sub a jeho tier sa pozná z odznaku v chate; pri účastníkovi
+nižšie vieš tier nastaviť aj ručne (—/T1/T2/T3) a suba prepnúť ⭐.
+Pri šanciach podľa tieru majú subovia v battle animácii zlaté
+brnenie a viac životov podľa váhy tieru, pri rovnakej šanci vyzerajú
+všetci rovnako. Nastavenie šancí sa ukladá a pri ďalšom otvorení
+dashboardu sa obnoví.</p>
+<div class="row">
+<div><label>⚔️ Aréna battle animácie</label>
+<select id="gw-arena" onchange="saveBattleSettings()">
+<option value="gladiator">🏟️ Gladiátorská (piesok, západ slnka)</option>
+<option value="night">🌙 Nočná (mesiac, fakle)</option>
+<option value="winter">❄️ Zimná (sneh)</option>
+<option value="lava">🌋 Lávová (žeravé pukliny)</option>
+</select></div>
+<div><label>Zvuk battle animácie</label>
+<label class="switch"><input type="checkbox" id="gw-sound"
+ onchange="saveBattleSettings()"> Zapnúť zvuky (meče, dav, fanfáry)</label>
+<span class="muted" id="gw-arena-msg"></span></div>
+</div>
+<div class="gw-actions">
+<button onclick="giveaway('start')">Spustiť giveaway</button>
+<button onclick="giveaway('battle')">⚔️ Spustiť battle animáciu</button>
+<button class="ghost" onclick="giveaway('draw')">🏆 Losovať výhercu</button>
+<button class="ghost" onclick="giveaway('battle-redraw')">⚔️ Battle prelosovať</button>
+<button class="ghost" onclick="giveaway('redraw')">Prelosovať</button>
+<button class="ghost" onclick="giveaway('stop')">Ukončiť</button>
+</div>
+<p class="muted">⚔️ <b>Battle animácia pre OBS:</b> pridaj Browser Source
+<code>http://127.0.0.1:8765/giveaway-battle</code>, veľkosť <b>1280×720</b>
+(pozadie je priehľadné, mimo bitky je widget neviditeľný).
+Ukážka bez giveaway: <code>http://127.0.0.1:8765/giveaway-battle?demo=12</code>
+(arénu ukážky vieš prepnúť aj parametrom <code>&amp;arena=night|winter|lava</code>,
+zvuk parametrom <code>&amp;sound=1</code>).
+Výherca sa losuje vopred podľa šancí, animácia je len vizualizácia –
+posledný zostávajúci bojovník je vylosovaný výherca a do chatu sa
+oznámi až po skončení animácie.</p>
+<div id="gw-status" class="muted">Žiadna giveaway nebeží.</div>
+<div id="gw-history" class="muted" style="margin-top:10px"></div>
+</section>
+
+<section class="card" id="gw-winner-panel"><h2>🏆 Víťaz giveaway</h2>
+<div id="gw-winner" class="muted">Zatiaľ žiadny víťaz – čaká sa na losovanie.</div>
+<div id="gw-winner-messages" style="display:none;margin-top:10px;max-height:260px;overflow:auto;background:#0f0f13;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px"></div>
+</section>
+</div>
+
+<div class="panel" id="panel-widgety">
+<section class="card"><h2>🧩 Widgety</h2>
+<p class="muted">Widgety sa vedia spúšťať <b>zároveň s botom</b> a pri jeho vypnutí
+sa ukončia spolu s ním. Každý widget zostáva samostatný vo vlastnom priečinku –
+funguje aj bez bota cez jeho <code>start-windows.bat</code> a nič netreba znova
+nastavovať. Ak widget už beží, bot druhú kópiu nespustí.</p>
+
+<div class="item"><b>🎵 Spotify widget</b> <span id="widget-spotify-status" class="badge">…</span>
+<p class="muted">Now playing pre OBS – Browser Source
+<code>http://127.0.0.1:8888/</code> (520×140).
+<span id="widget-spotify-found"></span></p>
+<label class="switch"><input type="checkbox" id="widget-spotify-autostart"
+ onchange="saveWidgetSettings('spotify')"> Spúšťať Spotify widget spolu s botom</label>
+<label>Cesta k priečinku widgetu (prázdne = nájsť automaticky vedľa priečinka bota)</label>
+<input id="widget-spotify-path" placeholder="napr. C:\Users\...\spotify-widget"
+ onchange="saveWidgetSettings('spotify')">
+<div style="margin:12px 0">
+<button id="widget-spotify-start" onclick="widgetAction('spotify','start')">Spustiť</button>
+<button class="ghost" id="widget-spotify-stop" onclick="widgetAction('spotify','stop')">Zastaviť</button>
+<button class="ghost" onclick="window.open('http://127.0.0.1:8888/setup','_blank')">Nastavenie Spotify</button>
+<button class="ghost" onclick="window.open('http://127.0.0.1:8888/','_blank')">Otvoriť widget</button>
+</div>
+<div id="widget-spotify-msg" class="muted"></div></div>
+
+<div class="item"><b>🎬 Outro titulky</b> <span id="outro-count" class="badge">0 mien</span>
+<p class="muted">Filmové titulky na záver streamu – bot si počas streamu
+zaznamenáva follow/sub/gift z Kicku a Twitchu a na konci ich prehrá
+v OBS. Pridaj Browser Source <code>http://127.0.0.1:8765/outro</code>,
+veľkosť <b>1920×1080</b>, nad ending scénu (pozadie je priehľadné,
+mimo prehrávania je widget neviditeľný).
+Ukážka: <code>http://127.0.0.1:8765/outro?demo=1</code>.</p>
+<div id="outro-recent" class="muted">Zatiaľ žiadne zaznamenané udalosti.</div>
+<div style="margin:12px 0">
+<button onclick="outroAction('play')">🎬 Prehrať outro</button>
+<button class="ghost" onclick="outroAction('reset')">Reset zoznamu</button>
+</div>
+<div class="row">
+<div><label>Pridať ručne (donate a pod.) – meno</label>
+<input id="outro-user" placeholder="napr. AnonymnyHrdina"></div>
+<div><label>Akcia</label><select id="outro-action">
+<option value="donate">donate</option><option value="follow">follow</option>
+<option value="sub">sub</option><option value="gift">gift sub</option>
+<option value="kicks">KICKs</option><option value="thanks">poďakovanie</option>
+</select></div>
+<div><label>Detail (voliteľné)</label>
+<input id="outro-detail" placeholder="napr. 10 €"></div>
+</div>
+<div style="margin:12px 0"><button class="ghost" onclick="outroAdd()">Pridať do titulkov</button></div>
+<div id="outro-msg" class="muted"></div></div>
+<div class="item"><b>🔗 Socials rotátor</b>
+<p class="muted">Widget do OBS, ktorý strieda tvoje siete s ikonami a
+<b>@Streamer</b>. Pridaj Browser Source
+<code>http://127.0.0.1:8765/socials</code>, veľkosť <b>460×120</b>
+(pozadie je priehľadné). Zmeny sa vo widgete prejavia samy do pár sekúnd.</p>
+<div id="socials-nets"></div>
+<div class="row">
+<div><label>Interval prepínania (sekundy)</label>
+<input type="number" id="socials-interval" min="2" max="60" value="5"></div>
+<div><label>Meno / handle</label>
+<input id="socials-handle" value=""></div>
+</div></div>
+</section>
+</div>
+
+<div class="panel" id="panel-setup">
+<section class="card"><h2>👋 Prvé spustenie – nastavenie krok za krokom</h2>
+<p class="muted">N1GHT Bot je zadarmo pre každého streamera. Tokeny a heslá ostávajú
+len na tvojom PC v súbore <code>.env</code> vedľa aplikácie, nikam sa neposielajú.</p>
+<ol>
+<li>V kategórii <b>Prehľad</b> vyplň názvy <b>svojich</b> Kick / Twitch / YouTube kanálov a zapni platformy, ktoré používaš.</li>
+<li>Nižšie v Setupe vyplň ID zo svojich developer aplikácií a pripoj vlastné účty. Odporúčame samostatný bot účet a dať mu v kanáli moderátora.</li>
+<li>Pre Twitch webhooky a mobilné ovládanie si vytvor vlastnú ngrok statickú doménu a vyplň ju v Setupe.</li>
+<li>V kategórii <b>Widgety</b> si nastav vlastný socials handle a v Setupe heslo dashboardu pre mobil.</li>
+<li>Príkazy, časované správy a texty si uprav v dashboarde podľa seba. Ak prechádzaš zo starého priečinka bota, použi import nastavení nižšie.</li>
+</ol></section>
+<section class="card"><h2>🔌 Setup – pripojenie platforiem</h2>
+<p class="muted">Vyplň ID zo svojich developer aplikácií, ulož a klikni Pripojiť.
+Tokeny sa uložia len do súboru <code>.env</code> vedľa aplikácie a samy sa obnovujú.
+Nikdy ich neposielaj do chatu.</p>
+<div id="setup-fields">Načítavam…</div>
+<div style="margin:12px 0"><button onclick="saveSetup()">Uložiť Setup</button>
+<span id="setup-saved" class="muted"></span></div>
+<p class="muted" id="redirect-note"></p>
+<div class="row">
+<div class="item"><b>Kick</b> <span id="conn-kick" class="badge"></span>
+<p class="muted">Aplikácia: kick.com → Settings → Developer. Redirect URI nastav presne na
+<code id="redirect-kick">http://127.0.0.1:8765/oauth/kick</code></p>
+<button onclick="connect('kick')">Pripojiť Kick</button></div>
+<div class="item"><b>Twitch</b> <span id="conn-twitch" class="badge"></span>
+<p class="muted">Aplikácia: dev.twitch.tv/console (bot účet). Twitch vyžaduje HTTPS,
+preto Redirect URI nastav presne na
+<code id="redirect-twitch">https://tvoja-domena/oauth/twitch</code>.
+Botovi daj v kanáli moderátora.</p>
+<button onclick="connect('twitch')">Pripojiť Twitch</button></div>
+<div class="item"><b>YouTube</b> <span id="conn-youtube" class="badge"></span>
+<p class="muted">Google Cloud → YouTube Data API v3 → OAuth klient. Redirect URI nastav presne na
+<code id="redirect-youtube">http://127.0.0.1:8765/oauth/youtube</code></p>
+<button onclick="connect('youtube')">Pripojiť YouTube</button></div>
+</div>
+<div class="item"><b>Kick webhooky (príjem správ z Kicku)</b>
+<p class="muted">Kick posiela chat a udalosti na verejnú HTTPS adresu, tvoj PC ju sám nemá –
+preto treba tunel. <b>Odporúčaný ngrok (pevná adresa):</b> vyššie vyplň
+<b>ngrok statickú doménu</b> a <b>ngrok authtoken</b>, klikni <b>Spustiť tunel</b>
+(Setup sa uloží sám), v Kick Developer aplikácii zapni webhooky a nastav webhook URL na
+<code>https://tvoja-domena/webhook/kick</code> len raz. Potom klikni
+<b>Zaregistrovať webhooky</b>. Potom sa tunel po každom štarte bota
+spustí <b>sám</b> (prepínač nižšie) a URL sa nezmení – klikať už netreba.
+Ak ngrok polia necháš prázdne, použije sa
+cloudflared quick tunnel, ale jeho URL sa po každom spustení mení a v Kicku ju
+treba aktualizovať. Nakoniec skontroluj, že v kategórii <b>📊 Prehľad</b>
+(sekcia Platformy) je <b>kick zaškrtnutý</b> a klikni <b>Uložiť nastavenia</b> –
+bez toho bot príkazy ignoruje (registrácia webhookov ho zapne automaticky).
+V kategórii 📊 Prehľad (Stav platforiem) musí svietiť
+<code>kick: zapnutý · pripravený</code>.</p>
+<label class="switch"><input type="checkbox" id="tunnel-autostart"
+ onchange="saveTunnelSettings()"> Spustiť tunel automaticky po štarte bota</label>
+<p class="muted">Stav tunela: <span id="tunnel-status">…</span></p>
+<button class="ghost" onclick="startTunnel()">Spustiť tunel</button>
+<button class="ghost" onclick="registerWebhooks()">Zaregistrovať webhooky</button>
+<div id="kick-msg" class="muted" style="margin-top:8px"></div></div>
+<div class="item"><b>📥 Import nastavení zo starého priečinka</b>
+<p class="muted">Appka má všetky funkcie, staré aj nové. Tvoje osobné pripojenia
+(Kick/Twitch, heslo, ngrok doména) a body sú ale len v starom priečinku bota.
+Sem vlož cestu k starému priečinku (napr. <code>C:\Users\jayni\Desktop\N1GHT Bot\n1ght-stream-bot</code>),
+klikni Importovať, appku zavri a znova otvor. Potom môžeš starý priečinok vymazať.</p>
+<input id="import-path" placeholder="Cesta k starému priečinku bota" style="width:100%">
+<div style="margin-top:8px"><button onclick="importSettings()">Importovať nastavenia</button>
+<span class="muted" id="import-msg"></span></div></div>
+<div class="item"><b>🖥️ Aplikácia</b>
+<label class="switch"><input type="checkbox" id="app-autostart"
+ onchange="saveAutostart()"> Spustiť N1GHT Bot automaticky po prihlásení do Windows</label>
+<p class="muted">Aktualizácie: appka po štarte sama skontroluje GitHub a ak je
+novšia verzia, hore vyskočí banner s tlačidlom Aktualizovať.
+Nastavenia a body ostanú zachované.</p>
+<p class="muted" id="update-status"></p>
+<button class="ghost" onclick="checkUpdate(true)">Skontrolovať aktualizácie</button></div>
+<div class="item"><b>📱 Ovládanie z mobilu</b>
+<p class="muted">Dashboard vieš ovládať aj z telefónu cez tunelovú adresu.
+Na počítači heslo netreba, <b>v mobile sa prihlásiš heslom</b> nižšie.
+Postup: <b>1.</b> nastav si heslo (karta 🔐 pod týmto), <b>2.</b> mobilom
+načítaj QR kód, <b>3.</b> prihlás sa a pridaj si stránku na plochu ako
+appku (Android Chrome: menu ⋮ → Pridať na plochu; iPhone Safari:
+Zdieľať → Pridať na plochu). Bot aj tunel musia na PC bežať.</p>
+<div id="mobile-qr-wrap"><p class="muted">Načítavam adresu tunela…</p></div>
+<p class="muted" id="mobile-status"></p>
+<div style="margin-top:10px"><button id="install-app" style="display:none"
+ onclick="installApp()">📲 Pridať na plochu ako appku</button></div></div>
+<div class="item"><b>🔐 Heslo dashboardu (pre mobil)</b>
+<p class="muted" id="password-note">Heslo chráni prístup cez tunel (mobil).
+Na tomto počítači ho zadávať netreba a súčasné heslo tu pri zmene
+nevyplňuj – stačí nové. Zmena hesla odhlási všetky prihlásené mobily.</p>
+<label>Súčasné heslo (len pri zmene z mobilu)</label><input id="pw-current" type="password" autocomplete="current-password">
+<label>Nové heslo (aspoň 8 znakov)</label><input id="pw-new" type="password" autocomplete="new-password">
+<label>Nové heslo ešte raz</label><input id="pw-new2" type="password" autocomplete="new-password">
+<div style="margin-top:12px"><button onclick="changePassword()">Nastaviť / zmeniť heslo</button>
+<button class="ghost" onclick="logout()">Odhlásiť sa</button>
+<span id="pw-msg" class="muted"></span></div></div>
+</section>
+</div>
+
+<div class="panel" id="panel-logy">
+<section class="card"><h2>📋 Logy</h2><div id="logs"></div></section>
+</div>
+
+<div class="savebar" id="savebar"><button onclick="save()">Uložiť nastavenia</button>
+<span id="saved" class="muted"></span></div>
+</main>
+</div>
+<noscript><style>.panel{display:grid}aside .tab{display:none}</style></noscript>
+<script>
+// Všetky API volania nesú bezpečnostnú hlavičku (CSRF ochrana pri
+// prihlásení heslom); vypršaná session pošle na prihlasovaciu stránku.
+const _fetch=window.fetch.bind(window);
+window.fetch=async (url,opts={})=>{
+ opts.headers={...(opts.headers||{}),'X-N1GHT-Dashboard':'1'};
+ const r=await _fetch(url,opts);
+ if(r.status===401&&String(url).startsWith('/api/')) location.href='/login';
+ return r;
+};
+if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+let cfg=null;
+const savebarTabs=['prehlad','prikazy','casovane','moderovanie','hry','song','notifikacie','widgety'];
+function showTab(name){
+ if(!document.getElementById('panel-'+name)) name='prehlad';
+ document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));
+ document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));
+ $('savebar').classList.toggle('hidden',!savebarTabs.includes(name));
+ if(location.hash!=='#'+name) history.replaceState(null,'','#'+name);
+ if(name==='logy') $('logs').scrollTop=1e9;
+}
+window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
+
+const $=id=>document.getElementById(id);
+const plats=['kick','twitch','youtube'];
+async function load(){
+ cfg=await (await fetch('/api/config')).json();
+ $('platforms').innerHTML=plats.map(p=>`<div class="item"><label class="switch">
+  <input type="checkbox" id="plat-${p}" ${cfg.platforms[p].enabled?'checked':''}> <b>${p}</b></label>
+  <label>Kanál</label><input id="chan-${p}" value="${cfg.platforms[p].channel||''}"></div>`).join('');
+ renderCommands();renderTimers();
+ const m=cfg.moderation;$('mod-enabled').checked=m.enabled;$('mod-timeout').value=m.timeout_seconds;
+ $('mod-banned').value=(m.banned_words||[]).join(', ');$('mod-caps').checked=m.caps_enabled;
+ $('mod-links').checked=m.links_enabled;$('mod-warning').value=m.warning_message||'';
+ const g=cfg.games||{};$('games-enabled').checked=!!g.enabled;$('games-plats').innerHTML=platChecks('games-plat',g.platforms||plats);
+ $('games-start').value=g.starting_points??100;$('games-cd').value=g.cooldown_seconds??5;
+ $('games-min').value=g.min_bet??10;$('games-max').value=g.max_bet??1000;
+ const sp=g.shop_prices||{};$('shop-shoutout').value=sp.shoutout??250;
+ $('shop-vyber-hry').value=sp['vyber-hry']??1000;
+ $('shop-vlastny-prikaz').value=sp['vlastny-prikaz']??2000;
+ const pr=cfg.predictions||{};$('pred-enabled').checked=!!pr.enabled;$('pred-plats').innerHTML=platChecks('pred-plat',pr.platforms||plats);
+ $('pred-min').value=pr.min_bet??10;$('pred-max').value=pr.max_bet??1000;
+ const sr=cfg.song_requests||{};$('sr-enabled').checked=!!sr.enabled;$('sr-plats').innerHTML=platChecks('sr-plat',sr.platforms||plats);
+ $('sr-maxqueue').value=sr.max_queue??20;$('sr-maxuser').value=sr.max_per_user??3;$('sr-cd').value=sr.cooldown_seconds??10;
+ const wl=cfg.welcome||{};$('welcome-enabled').checked=wl.enabled!==false;
+ $('welcome-message').value=wl.message||'Vitaj v N1GHT komunite, @{user}! 🌙';
+ $('welcome-cooldown').value=wl.cooldown_seconds??30;
+ const rd=cfg.raid_shoutout||{};$('raid-enabled').checked=rd.enabled!==false;
+ $('raid-message').value=rd.message||'';
+ const n=cfg.notifications;$('note-follow').value=n.kick_follow||'';$('note-sub').value=n.kick_sub||'';
+ $('note-gift').value=n.kick_gift||'';$('note-discord').checked=!!n.discord_webhook_enabled;
+ $('tunnel-autostart').checked=(cfg.tunnel||{}).autostart!==false;
+ const w=(cfg.widgets||{}).spotify||{};
+ $('widget-spotify-autostart').checked=!!w.autostart;$('widget-spotify-path').value=w.path||'';
+ const sw=cfg.socials_widget||{};
+ $('socials-nets').innerHTML=['kick','youtube','tiktok','instagram','discord'].map(n=>
+  `<label class="switch" style="display:inline-flex;margin-right:10px">
+   <input type="checkbox" id="socials-net-${n}" ${(sw.networks||[]).includes(n)?'checked':''}> ${n}</label>`).join('');
+ $('socials-interval').value=sw.interval_seconds??5;
+ $('socials-handle').value=sw.handle||'';
+ const gb=cfg.giveaway_battle||{};
+ $('gw-arena').value=['gladiator','night','winter','lava'].includes(gb.arena)?gb.arena:'gladiator';
+ $('gw-sound').checked=!!gb.sound;
+ // Šance giveaway zo sekcie giveaway (fallback: giveaway_battle).
+ const gwcfg=cfg.giveaway||gb;
+ $('gw-chance').value=gwcfg.chance_mode==='equal'?'equal':'tier';
+ const tw=gwcfg.tier_weights||{};
+ $('gw-tier1').value=+tw.tier1>0?tw.tier1:1.2;
+ $('gw-tier2').value=+tw.tier2>0?tw.tier2:1.4;
+ $('gw-tier3').value=+tw.tier3>0?tw.tier3:1.6;
+ $('gw-tier-wrap').style.display=$('gw-chance').value==='tier'?'':'none';
+ // Stav sa obnovuje každých 15 s a len keď je karta viditeľná – cez
+ // ngrok free tunel sa každá požiadavka počíta do mesačného limitu.
+ refreshStatus();setInterval(()=>{if(!document.hidden)refreshStatus()},15000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshStatus()});
+}
+function platChecks(prefix,selected){return plats.map(p=>`<label class="switch" style="display:inline-flex;margin-right:10px">
+ <input type="checkbox" id="${prefix}-${p}" ${selected.includes(p)?'checked':''}> ${p}</label>`).join('')}
+function renderCommands(){$('commands').innerHTML=cfg.commands.map((c,i)=>`<div class="item">
+ <div class="row"><div><label>Príkaz (bez !)</label><input id="cmd-name-${i}" value="${c.name}"></div>
+ <div><label>Cooldown (s)</label><input type="number" id="cmd-cd-${i}" value="${c.cooldown_seconds||0}"></div></div>
+ <label>Odpoveď</label><textarea id="cmd-resp-${i}">${c.response}</textarea>
+ <label class="switch"><input type="checkbox" id="cmd-on-${i}" ${c.enabled?'checked':''}> Zapnutý</label>
+ <div>${platChecks('cmd-plat-'+i,c.platforms||plats)}</div>
+ <button class="ghost" onclick="cfg.commands.splice(${i},1);collect();renderCommands()">Zmazať</button></div>`).join('')}
+function renderTimers(){$('timers').innerHTML=cfg.timers.map((t,i)=>`<div class="item">
+ <div class="row"><div><label>Názov</label><input id="tim-name-${i}" value="${t.name}"></div>
+ <div><label>Interval (minúty)</label><input type="number" id="tim-int-${i}" value="${t.interval_minutes}"></div></div>
+ <label>Správa</label><textarea id="tim-msg-${i}">${t.message}</textarea>
+ <label class="switch"><input type="checkbox" id="tim-on-${i}" ${t.enabled?'checked':''}> Zapnutý</label>
+ <div>${platChecks('tim-plat-'+i,t.platforms||plats)}</div>
+ <button class="ghost" onclick="cfg.timers.splice(${i},1);collect();renderTimers()">Zmazať</button></div>`).join('')}
+function collect(){
+ plats.forEach(p=>{cfg.platforms[p].enabled=$('plat-'+p).checked;cfg.platforms[p].channel=$('chan-'+p).value});
+ cfg.commands=cfg.commands.map((c,i)=>({name:$('cmd-name-'+i).value.trim(),response:$('cmd-resp-'+i).value,
+  cooldown_seconds:+$('cmd-cd-'+i).value,enabled:$('cmd-on-'+i).checked,
+  platforms:plats.filter(p=>$('cmd-plat-'+i+'-'+p).checked)}));
+ cfg.timers=cfg.timers.map((t,i)=>({name:$('tim-name-'+i).value.trim(),message:$('tim-msg-'+i).value,
+  interval_minutes:+$('tim-int-'+i).value,enabled:$('tim-on-'+i).checked,min_chat_lines:t.min_chat_lines||0,
+  platforms:plats.filter(p=>$('tim-plat-'+i+'-'+p).checked)}));
+ const m=cfg.moderation;m.enabled=$('mod-enabled').checked;m.timeout_seconds=+$('mod-timeout').value;
+ m.banned_words=$('mod-banned').value.split(',').map(s=>s.trim()).filter(Boolean);
+ m.caps_enabled=$('mod-caps').checked;m.links_enabled=$('mod-links').checked;m.warning_message=$('mod-warning').value;
+ cfg.games={...(cfg.games||{}),enabled:$('games-enabled').checked,platforms:plats.filter(p=>$('games-plat-'+p).checked),
+  starting_points:+$('games-start').value,cooldown_seconds:+$('games-cd').value,
+  min_bet:+$('games-min').value,max_bet:+$('games-max').value,
+  shop_prices:{shoutout:+$('shop-shoutout').value||250,
+   'vyber-hry':+$('shop-vyber-hry').value||1000,
+   'vlastny-prikaz':+$('shop-vlastny-prikaz').value||2000}};
+ cfg.predictions={enabled:$('pred-enabled').checked,platforms:plats.filter(p=>$('pred-plat-'+p).checked),
+  min_bet:+$('pred-min').value,max_bet:+$('pred-max').value,cooldown_seconds:(cfg.predictions||{}).cooldown_seconds??5};
+ cfg.song_requests={enabled:$('sr-enabled').checked,platforms:plats.filter(p=>$('sr-plat-'+p).checked),
+  max_queue:+$('sr-maxqueue').value,max_per_user:+$('sr-maxuser').value,cooldown_seconds:+$('sr-cd').value};
+ cfg.welcome={enabled:$('welcome-enabled').checked,
+  message:$('welcome-message').value.trim()||'Vitaj v N1GHT komunite, @{user}! 🌙',
+  cooldown_seconds:Math.max(0,Math.min(3600,+$('welcome-cooldown').value||0))};
+ cfg.raid_shoutout={enabled:$('raid-enabled').checked,
+  message:$('raid-message').value.trim()};
+ const n=cfg.notifications;n.kick_follow=$('note-follow').value;n.kick_sub=$('note-sub').value;
+ n.kick_gift=$('note-gift').value;n.discord_webhook_enabled=$('note-discord').checked;
+ cfg.tunnel={autostart:$('tunnel-autostart').checked};
+ cfg.widgets=cfg.widgets||{};
+ cfg.widgets.spotify={autostart:$('widget-spotify-autostart').checked,
+  path:$('widget-spotify-path').value.trim()};
+ cfg.socials_widget={networks:['kick','youtube','tiktok','instagram','discord']
+   .filter(n=>$('socials-net-'+n).checked),
+  interval_seconds:Math.max(2,Math.min(60,+$('socials-interval').value||5)),
+  handle:$('socials-handle').value.trim()||''};
+ cfg.giveaway_battle={arena:$('gw-arena').value,sound:$('gw-sound').checked};
+ cfg.giveaway=gwChanceSettings();
+}
+function addCommand(){collect();cfg.commands.push({name:'novy',response:'Text odpovede',enabled:true,platforms:plats,cooldown_seconds:10});renderCommands()}
+function addTimer(){collect();cfg.timers.push({name:'novy-casovac',message:'Text správy',interval_minutes:15,enabled:true,platforms:plats,min_chat_lines:5});renderTimers()}
+async function save(){collect();await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+ $('saved').textContent='Uložené '+new Date().toLocaleTimeString()}
+async function refreshStatus(){try{const s=await (await fetch('/api/status')).json();
+ $('status').innerHTML=plats.map(p=>`<span class="badge">${p}: ${s.platforms[p].enabled?'zapnutý':'vypnutý'} · ${s.platforms[p].adapter}</span>`).join('')
+  + plats.filter(p=>!s.platforms[p].enabled&&/^(pripraven|pripojen)/.test(s.platforms[p].adapter))
+    .map(p=>`<div style="color:#f59e0b;margin-top:8px">⚠️ ${p} je pripojený, ale <b>vypnutý</b> – bot jeho príkazy ignoruje. Zaškrtni ho v kategórii 📊 Prehľad (sekcia Platformy) a klikni Uložiť nastavenia.</div>`).join('');
+ const dot=p=>s.platforms[p].enabled?'on':(/^(pripraven|pripojen)/.test(s.platforms[p].adapter)?'warn':'');
+ $('sidebar-status-list').innerHTML=plats.map(p=>`<div class="status-line"><span class="dot ${dot(p)}"></span>${p}: ${s.platforms[p].enabled?'zapnutý':'vypnutý'} · ${s.platforms[p].adapter}</div>`).join('');
+ $('header-status').innerHTML=plats.map(p=>`<span class="badge"><span class="dot ${dot(p)}"></span>${p}</span>`).join('')
+  +Object.values(s.widgets||{}).map(w=>`<span class="badge"><span class="dot ${w.state==='running'||w.state==='external'?'on':(w.state==='not_found'?'warn':'')}"></span>${w.icon} ${w.name.replace(' widget','')}</span>`).join('');
+ const tun=s.tunnel||{};
+ $('bot-version').textContent=s.version?('Verzia bota: '+s.version):'';
+ $('tunnel-status').textContent=tun.running?('beží'+(tun.url?' na '+tun.url:'')):('nebeží'+(tun.error?' – '+tun.error:''));
+ if(document.activeElement!==$('tunnel-autostart'))
+  $('tunnel-autostart').checked=s.tunnel_autostart!==false;
+ renderWidgets(s.widgets||{});
+ if(s.interactive) renderGiveaway(s.interactive.giveaway);
+ renderShopPurchases((s.interactive||{}).shop_purchases||[]);
+ renderOutro(s.outro);
+ const q=(s.interactive||{}).song_queue||[];
+ $('sr-status').textContent=q.length?('Fronta: '+q.map((x,i)=>`${i+1}. ${x.title} (@${x.user})`).join(' · ')):'Fronta je prázdna.';
+ $('logs').textContent=s.logs.join('\n')||'Zatiaľ žiadne logy.';$('logs').scrollTop=1e9}catch(e){}}
+
+function escHtml(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function renderShopPurchases(list){
+ const el=$('shop-purchases');if(!el)return;
+ if(!list.length){el.textContent='Zatiaľ žiadne nákupy.';return}
+ el.innerHTML=list.map(p=>`<div class="item" style="${p.done?'opacity:.55':''}">
+  <b>${escHtml(p.item)}</b> – @${escHtml(p.user)} (${escHtml(p.platform)}), ${p.price} bodov, ${escHtml(p.time)}
+  ${p.note?`<div>${escHtml(p.note)}</div>`:''}
+  ${p.done?'<span class="badge">vybavené</span>':`<button class="ghost" onclick="shopDone(${p.id})">Označiť ako vybavené</button>`}
+ </div>`).join('')}
+async function shopDone(id){
+ const r=await (await fetch('/api/shop/done',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})})).json();
+ renderShopPurchases(r.shop_purchases||[])}
+async function importSettings(){
+ const path=$('import-path').value.trim();
+ if(!path){$('import-msg').textContent='Najprv vlož cestu k starému priečinku.';return;}
+ $('import-msg').textContent='Importujem…';
+ try{
+  const r=await (await fetch('/api/import-settings',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({path})})).json();
+  $('import-msg').textContent=r.message||'';
+  if(r.ok) loadSetup();
+ }catch(e){ $('import-msg').textContent='Import zlyhal.'; }
+}
+async function checkUpdate(manual){
+ try{
+  const u=manual?await (await fetch('/api/update/check',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json()
+                :await (await fetch('/api/update')).json();
+  if(u.update_available){
+   $('update-version').textContent=u.latest;
+   $('update-notes').textContent=(u.notes||'').split('\n')[0];
+   $('update-banner').classList.add('show');
+  }else if(manual){
+   $('update-status').textContent=u.error||('Máš najnovšiu verziu '+u.current+'.');
+  }
+  if($('app-autostart')) $('app-autostart').checked=!!u.autostart;
+ }catch(e){ if(manual) $('update-status').textContent='Kontrola aktualizácií zlyhala.'; }
+}
+async function applyUpdate(){
+ const btn=$('update-apply');btn.disabled=true;btn.textContent='Sťahujem aktualizáciu…';
+ try{
+  const r=await (await fetch('/api/update/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+  $('update-notes').textContent=r.message||'';
+  if(!r.ok){btn.disabled=false;btn.textContent='Aktualizovať';}
+  else btn.textContent='Reštartujem appku…';
+ }catch(e){ $('update-notes').textContent='Aktualizácia zlyhala, stará verzia beží ďalej.';
+  btn.disabled=false;btn.textContent='Aktualizovať'; }
+}
+async function saveAutostart(){
+ const r=await (await fetch('/api/app/autostart',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({enabled:$('app-autostart').checked})})).json();
+ $('update-status').textContent=r.message||'';
+ $('app-autostart').checked=!!r.autostart;
+}
+let setupData=null;
+async function loadSetup(){
+ setupData=await (await fetch('/api/setup')).json();
+ $('setup-fields').innerHTML=setupData.fields.map(f=>`
+  <label>${f.label} ${f.set?'<span class="badge">vyplnené</span>':''}</label>
+  <input id="setup-${f.key}" type="${f.secret?'password':'text'}"
+   value="${f.secret?'':(f.value||'')}"
+   placeholder="${f.secret?(f.set?'•••••• (prázdne = ponechať)':'') : ''}">`).join('');
+ const uris=setupData.redirect_uris||{};
+ for(const p of plats){const el=$('redirect-'+p); if(el&&uris[p]) el.textContent=uris[p];}
+ $('redirect-note').textContent=setupData.public_redirect
+  ? 'Redirect URI nižšie idú cez pevnú verejnú (ngrok) adresu. Pred kliknutím na Pripojiť musí bežať tunel (Spustiť tunel nižšie).'
+  : 'Redirect URI nižšie sú lokálne. Pre Twitch (vyžaduje HTTPS) najprv vyššie vyplň ngrok statickú doménu a authtoken, ulož Setup a spusti tunel – adresa sa potom zmení na verejnú.';
+ renderMobile(setupData);
+ const t=setupData.tokens;
+ $('conn-kick').textContent=t.KICK_ACCESS_TOKEN?'pripojený':'nepripojený';
+ $('conn-twitch').textContent=t.TWITCH_ACCESS_TOKEN?'pripojený':'nepripojený';
+ $('conn-youtube').textContent=t.YOUTUBE_ACCESS_TOKEN?'pripojený':'nepripojený';
+}
+async function saveSetup(){
+ const values={},clear=[];
+ for(const f of setupData.fields){const v=$('setup-'+f.key).value.trim();
+  if(v) values[f.key]=v; else if(!f.secret&&f.set) clear.push(f.key);}
+ const r=await (await fetch('/api/setup',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({values,clear})})).json();
+ $('setup-saved').textContent='Uložené lokálne ✅';
+ loadSetup();
+}
+function renderWidgets(widgets){
+ const w=widgets.spotify; if(!w) return;
+ const labels={running:'beží',external:'beží (mimo bota)',stopped:'nebeží',not_found:'nenájdený'};
+ $('widget-spotify-status').textContent=labels[w.state]||w.state;
+ $('widget-spotify-found').textContent=w.found_dir?('Priečinok: '+w.found_dir):'';
+ if(!$('widget-spotify-msg').dataset.sticky)
+  $('widget-spotify-msg').textContent=w.detail||'';
+ $('widget-spotify-start').disabled=(w.state==='running'||w.state==='external');
+ $('widget-spotify-stop').disabled=(w.state==='stopped'||w.state==='not_found');
+ $('sidebar-widgets').innerHTML=
+  `<div class="status-line"><span class="dot ${w.state==='running'||w.state==='external'?'on':(w.state==='not_found'?'warn':'')}"></span>${w.icon} ${w.name}: ${labels[w.state]||w.state}</div>`;
+}
+async function saveWidgetSettings(id){
+ const body={id,autostart:$('widget-'+id+'-autostart').checked,
+  path:$('widget-'+id+'-path').value.trim()};
+ cfg.widgets=cfg.widgets||{};cfg.widgets[id]={autostart:body.autostart,path:body.path};
+ const r=await (await fetch('/api/widgets/settings',{method:'POST',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+ const msg=$('widget-'+id+'-msg');msg.textContent=r.message||'';msg.dataset.sticky='1';
+ setTimeout(()=>{delete msg.dataset.sticky},8000);
+ renderWidgets(r.widgets||{});
+}
+async function widgetAction(id,action){
+ const r=await (await fetch('/api/widgets/'+id+'/'+action,{method:'POST',
+  headers:{'Content-Type':'application/json'},body:'{}'})).json();
+ const msg=$('widget-'+id+'-msg');msg.textContent=r.message||'';msg.dataset.sticky='1';
+ setTimeout(()=>{delete msg.dataset.sticky},8000);
+ renderWidgets(r.widgets||{});refreshStatus();
+}
+
+function renderOutro(o){
+ if(!o) return;
+ $('outro-count').textContent=o.count+(o.count===1?' meno':' mien');
+ const labels={follow:'follow',sub:'sub',resub:'resub',gift:'gift sub',
+  kicks:'KICKs',donate:'donate',thanks:'poďakovanie'};
+ $('outro-recent').innerHTML=o.recent&&o.recent.length
+  ? 'Posledné: '+o.recent.map(e=>'@'+e.user+' ('+(labels[e.action]||e.action)+
+    (e.detail?' – '+e.detail:'')+')').join(' · ')
+  : 'Zatiaľ žiadne zaznamenané udalosti.';
+}
+async function outroAction(action){
+ if(action==='reset'&&!confirm('Vymazať zoznam outro titulkov?')) return;
+ const r=await (await fetch('/api/outro/'+action,{method:'POST',
+  headers:{'Content-Type':'application/json'},body:'{}'})).json();
+ $('outro-msg').textContent=r.message||''; renderOutro(r.outro); refreshStatus();
+}
+async function outroAdd(){
+ const body={user:$('outro-user').value,action:$('outro-action').value,
+  detail:$('outro-detail').value};
+ const r=await (await fetch('/api/outro/add',{method:'POST',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+ $('outro-msg').textContent=r.message||'';
+ if(r.ok){$('outro-user').value='';$('outro-detail').value='';}
+ renderOutro(r.outro); refreshStatus();
+}
+function gwChanceSettings(){
+ return {chance_mode:$('gw-chance').value==='equal'?'equal':'tier',
+  tier_weights:{tier1:+$('gw-tier1').value||1.2,
+   tier2:+$('gw-tier2').value||1.4,tier3:+$('gw-tier3').value||1.6}};
+}
+function gwChanceChanged(){
+ $('gw-tier-wrap').style.display=$('gw-chance').value==='tier'?'':'none';
+ saveChanceSettings();
+}
+async function saveChanceSettings(){
+ const body=gwChanceSettings();
+ if(cfg) cfg.giveaway=body;
+ try{
+  const r=await (await fetch('/api/giveaway/chance',{method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(body)})).json();
+  $('gw-chance-msg').textContent=r.ok?'Uložené ✅':(r.message||'Nepodarilo sa uložiť');
+  if(r.giveaway) renderGiveaway(r.giveaway);
+ }catch(e){$('gw-chance-msg').textContent='Nepodarilo sa uložiť';}
+}
+async function giveaway(action){
+ if(action==='start') await saveChanceSettings();
+ const body=action==='start'?{prize:$('gw-prize').value,keyword:$('gw-keyword').value,
+  duration_minutes:+$('gw-duration').value,min_points:+$('gw-minpoints').value,
+  subs_only:$('gw-subs').checked,confirm_entries:$('gw-confirm').checked,
+  ...gwChanceSettings()}:{};
+ const r=await (await fetch('/api/giveaway/'+action,{method:'POST',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+ if(!r.ok) alert(r.message);
+ renderGiveaway(r.giveaway);
+}
+async function saveBattleSettings(){
+ const body={arena:$('gw-arena').value,sound:$('gw-sound').checked};
+ if(cfg) cfg.giveaway_battle=body;
+ const r=await (await fetch('/api/giveaway/arena',{method:'POST',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify(body)})).json();
+ $('gw-arena-msg').textContent=r.ok?'Uložené ✅':(r.message||'Nepodarilo sa uložiť');
+}
+async function giveawayToggleSub(platform,user,sub){
+ platform=decodeURIComponent(platform);user=decodeURIComponent(user);
+ const r=await (await fetch('/api/giveaway/toggle-sub',{method:'POST',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({platform,user,sub})})).json();
+ if(!r.ok) alert(r.message);
+ renderGiveaway(r.giveaway);
+}
+async function giveawaySetTier(platform,user,tier){
+ platform=decodeURIComponent(platform);user=decodeURIComponent(user);
+ const r=await (await fetch('/api/giveaway/set-tier',{method:'POST',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({platform,user,tier:+tier})})).json();
+ if(!r.ok) alert(r.message);
+ renderGiveaway(r.giveaway);
+}
+function escHtml(s){return String(s??'').replace(/[&<>"']/g,c=>(
+ {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+// Argument do onclick="...'...'" – encodeURIComponent necháva ' nedotknuté.
+function encArg(s){return encodeURIComponent(String(s??'')).replace(/'/g,'%27');}
+function fmtWeight(w){const n=+w;return isFinite(n)?
+ String(Math.round(n*100)/100).replace('.',','):'1';}
+function fmtMsgTime(t){
+ if(t==null||t==='') return '';
+ if(typeof t==='number'||/^\d+(\.\d+)?$/.test(String(t))){
+  const n=+t;const d=new Date(n>1e12?n:n*1000);
+  return isNaN(d)?String(t):d.toLocaleTimeString('sk-SK');
+ }
+ const s=String(t);
+ if(/^\d{1,2}:\d{2}/.test(s)) return s;
+ const d=new Date(s);
+ return s.includes('T')&&!isNaN(d)?d.toLocaleTimeString('sk-SK'):s;
+}
+let gwWinnerMsgSig=null;
+function renderGiveaway(gw){
+ if(!gw) return;
+ // Backend môže mať polia v active aj na vrchu statusu – čítaj oboje.
+ const a=(gw.active&&typeof gw.active==='object')?gw.active:null;
+ const entrants=(a&&a.entrants)||gw.entrants||[];
+ const chanceMode=(a&&a.chance_mode)||gw.chance_mode||
+  (a&&a.sub_weight>1?'tier':(a?'equal':null));
+ const tw=(a&&a.tier_weights)||gw.tier_weights||{};
+ const prize=(a&&a.prize)||gw.prize||'';
+ const chanceText=chanceMode==='equal'?'rovnaká šanca pre všetkých':
+  chanceMode==='tier'?('šance podľa tieru suba (T1 '+
+   fmtWeight(tw.tier1??1.2)+'× · T2 '+fmtWeight(tw.tier2??1.4)+
+   '× · T3 '+fmtWeight(tw.tier3??1.6)+'×)'):
+  (a&&a.sub_weight>1?`subovia majú ${fmtWeight(a.sub_weight)}× väčšiu šancu`:'');
+ const entrantRows=entrants.map(e=>{
+  const tier=e.tier!=null?Math.max(0,Math.min(3,+e.tier||0)):(e.sub?1:0);
+  let weight=e.weight;
+  if(weight==null) weight=chanceMode==='equal'?1:
+   (tier>0?(tw['tier'+tier]??((a&&a.sub_weight)||1)):1);
+  const opts=[0,1,2,3].map(t=>
+   `<option value="${t}"${t===tier?' selected':''}>${t?'T'+t:'— bez tieru'}</option>`).join('');
+  return `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:3px 0">`+
+   `<button type="button" class="ghost" style="padding:3px 9px"
+     title="Prepnúť suba" onclick="giveawayToggleSub('${encArg(e.platform)}','${encArg(e.user)}',${!e.sub})">`+
+   `${e.sub?'⭐':'☆'} @${escHtml(e.user)}</button>`+
+   `<span>(${escHtml(e.platform)}) · tier <b>${tier?'T'+tier:'—'}</b>`+
+   ` · váha <b>${fmtWeight(weight)}×</b></span>`+
+   `<select style="width:auto;padding:3px 6px" title="Nastaviť tier účastníka"
+     onchange="giveawaySetTier('${encArg(e.platform)}','${encArg(e.user)}',this.value)">${opts}</select></div>`;
+ }).join('');
+ const entrantsHtml=`Účastníci (${entrants.length}) – ⭐ prepne suba, `+
+  `tier nastavíš výberom —/T1/T2/T3:<br>`+(entrantRows||'zatiaľ nikto');
+ $('gw-status').innerHTML=a?
+  `<b>${escHtml(prize)}</b> · kľúčové slovo <code>${escHtml(a.keyword||gw.keyword||'')}</code> · `+
+  (a.open?(a.seconds_left!=null?`prihlasovanie ešte ${Math.ceil(a.seconds_left/60)} min`:'prihlasovanie otvorené'):'prihlasovanie uzavreté')+
+  (chanceText?' · '+chanceText:'')+'<br>'+entrantsHtml
+  :(entrants.length?entrantsHtml:'Žiadna giveaway nebeží.');
+ // Panel víťaza: víťaz + jeho správy z chatu (polling statusu).
+ let winner=gw.winner||(a&&a.winner)||null;
+ if(typeof winner==='string') winner={user:winner};
+ const messages=gw.winner_messages||(a&&a.winner_messages)||
+  (winner&&winner.messages)||[];
+ const msgsEl=$('gw-winner-messages');
+ if(winner&&winner.user){
+  $('gw-winner').innerHTML=`🏆 <b>@${escHtml(winner.user)}</b>`+
+   (winner.platform?` (${escHtml(winner.platform)})`:'')+
+   ((winner.prize||prize)?` · cena: <b>${escHtml(winner.prize||prize)}</b>`:'')+
+   '<br><span class="muted">Správy víťaza z chatu (najnovšie dole):</span>';
+  msgsEl.style.display='';
+  const sig=winner.user+'|'+JSON.stringify(messages);
+  if(sig!==gwWinnerMsgSig){
+   const nearBottom=msgsEl.scrollHeight-msgsEl.scrollTop-msgsEl.clientHeight<60;
+   msgsEl.innerHTML=messages.length?messages.map(m=>{
+    const text=typeof m==='string'?m:(m.text??m.message??'');
+    const time=typeof m==='string'?'':fmtMsgTime(m.time);
+    const platform=typeof m==='string'?'':(m.platform||'');
+    return `<div style="padding:3px 0;border-bottom:1px solid var(--line)">`+
+     `<span class="muted">${escHtml(time)}${time&&platform?' · ':''}${escHtml(platform)}</span> `+
+     `${escHtml(text)}</div>`;
+   }).join(''):'<span class="muted">Víťaz zatiaľ do chatu nič nenapísal.</span>';
+   gwWinnerMsgSig=sig;
+   if(nearBottom) msgsEl.scrollTop=msgsEl.scrollHeight;
+  }
+ }else{
+  $('gw-winner').textContent='Zatiaľ žiadny víťaz – čaká sa na losovanie.';
+  msgsEl.innerHTML='';msgsEl.style.display='none';gwWinnerMsgSig=null;
+ }
+ $('gw-history').innerHTML=gw.history&&gw.history.length?
+  '<b>História výhercov:</b><br>'+gw.history.map(h=>
+   `${escHtml(h.time)} · ${escHtml(h.prize)} · 🏆 @${escHtml(h.winner)} (${escHtml(h.platform)})${h.redraw?' · prelosované':''}`).join('<br>'):'';
+}
+function renderMobile(d){
+ const wrap=$('mobile-qr-wrap'),st=$('mobile-status');
+ if(!wrap) return;
+ if(d.mobile_url){
+  wrap.innerHTML=`<div class="qr-box"><img alt="QR kód na otvorenie dashboardu v mobile"
+   src="/api/mobile/qr.svg?t=${Date.now()}"></div>
+   <p class="muted">Adresa pre mobil: <code>${escHtml(d.mobile_url)}</code></p>`;
+ }else{
+  wrap.innerHTML='<p class="muted">⚠️ Tunelová adresa zatiaľ nie je nastavená – '+
+   'vyššie vyplň ngrok statickú doménu a authtoken, ulož Setup a klikni Spustiť tunel.</p>';
+ }
+ st.textContent=d.password_set
+  ? '✅ Heslo je nastavené – mobilom načítaj QR kód a prihlás sa.'
+  : '⚠️ Heslo ešte nie je nastavené – najprv si ho nastav v karte 🔐 nižšie, inak sa z mobilu neprihlásiš.';
+}
+let installPrompt=null;
+window.addEventListener('beforeinstallprompt',e=>{
+ e.preventDefault();installPrompt=e;
+ const b=$('install-app'); if(b) b.style.display='';
+});
+async function installApp(){
+ if(!installPrompt) return;
+ installPrompt.prompt();
+ await installPrompt.userChoice;
+ installPrompt=null;$('install-app').style.display='none';
+}
+async function changePassword(){
+ const r=await (await fetch('/api/change-password',{method:'POST',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({current:$('pw-current').value,password:$('pw-new').value,
+   password2:$('pw-new2').value})})).json();
+ $('pw-msg').textContent=r.message||r.error||'';
+ if(r.ok){$('pw-current').value='';$('pw-new').value='';$('pw-new2').value='';loadSetup();}
+}
+async function logout(){
+ await fetch('/api/logout',{method:'POST'});
+ location.href='/login';
+}
+async function connect(platform){
+ await saveSetup();
+ const r=await (await fetch('/api/connect',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({platform})})).json();
+ if(r.url) location.href=r.url; else alert(r.error||'Nepodarilo sa začať pripojenie.');
+}
+async function startTunnel(){
+ $('kick-msg').textContent='Ukladám Setup a spúšťam tunel…';
+ await saveSetup();
+ const r=await (await fetch('/api/kick/start-tunnel',{method:'POST'})).json();
+ $('kick-msg').textContent=r.message||''; loadSetup();
+}
+async function saveTunnelSettings(){
+ const body={autostart:$('tunnel-autostart').checked};
+ cfg.tunnel={autostart:body.autostart};
+ const r=await (await fetch('/api/tunnel/settings',{method:'POST',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})).json();
+ $('kick-msg').textContent=r.message||''; refreshStatus();
+}
+async function registerWebhooks(){
+ await saveSetup();
+ const r=await (await fetch('/api/kick/register-webhooks',{method:'POST'})).json();
+ $('kick-msg').textContent=r.message||'';
+}
+loadSetup();
+
+showTab(location.hash.slice(1)||'prehlad');
+load();checkUpdate(false);setTimeout(()=>checkUpdate(false),8000);
+</script></body></html>

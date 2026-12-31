@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<title>N1GHT Outro titulky</title>
+<style>
+  /* OBS Browser Source 1920x1080 nad ending scénou.
+     Priehľadné pozadie, mimo prehrávania úplne neviditeľné. */
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:transparent;
+    font-family:"Segoe UI",system-ui,Arial,sans-serif; color:#f2f2f5; }
+  #stage { position:absolute; inset:0; opacity:0; transition:opacity 1.2s ease;
+    background:radial-gradient(ellipse at center, rgba(20,2,6,.55) 0%,
+      rgba(0,0,0,.88) 78%); }
+  #stage.on { opacity:1; }
+  #credits { position:absolute; left:0; right:0; top:100%;
+    text-align:center; will-change:transform; padding:0 120px; }
+  .logo { font-size:120px; font-weight:800; letter-spacing:6px; }
+  .logo { text-shadow:0 0 34px rgba(225,29,72,.55); }
+  .thanks { font-size:54px; font-weight:700; letter-spacing:10px;
+    margin:26px 0 8px; }
+  .rule { width:440px; height:5px; background:#e11d48; margin:22px auto 70px;
+    box-shadow:0 0 22px rgba(225,29,72,.8); }
+  h2 { font-size:34px; letter-spacing:6px; text-transform:uppercase;
+    color:#fb7185; margin:64px 0 26px; font-weight:700; }
+  .name { font-size:44px; font-weight:600; line-height:1.55;
+    text-shadow:0 2px 14px rgba(0,0,0,.9); }
+  .name .detail { color:#fda4af; font-size:32px; font-weight:500; }
+  .name .plat { color:#9a9aa8; font-size:26px; font-weight:500;
+    text-transform:capitalize; }
+  .final { margin-top:110px; font-size:52px; font-weight:700; }
+  .final .socials { margin-top:24px; font-size:34px; color:#fda4af;
+    letter-spacing:2px; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="credits"></div></div>
+<script>
+"use strict";
+const SECTIONS = [
+  ["donate","Donaty"],["gift","Darované suby"],["kicks","KICKs a bits"],
+  ["sub","Noví subovia"],["resub","Obnovené suby"],
+  ["follow","Noví followeri"],["thanks","Špeciálne poďakovanie"]];
+const DEMO = [
+  {platform:"kick",user:"PixelHunterSK",action:"follow",detail:""},
+  {platform:"twitch",user:"nocny_vlk",action:"follow",detail:""},
+  {platform:"kick",user:"MisaGaming",action:"sub",detail:""},
+  {platform:"twitch",user:"TomasPlays",action:"resub",detail:""},
+  {platform:"kick",user:"VelkyDarca",action:"gift",detail:"5× gift sub"},
+  {platform:"kick",user:"KralKicksov",action:"kicks",detail:"500 KICKs"},
+  {platform:"manual",user:"AnonymnyHrdina",action:"donate",detail:"10 €"},
+  {platform:"kick",user:"SaraStreamuje",action:"follow",detail:""},
+  {platform:"twitch",user:"DuroSVK",action:"sub",detail:"Tier 2"},
+  {platform:"manual",user:"celá N1GHT komunita",action:"thanks",detail:""}];
+const params = new URLSearchParams(location.search);
+const stage = document.getElementById("stage");
+const credits = document.getElementById("credits");
+let lastSeq = 0, playing = false;
+
+function esc(s){ return String(s??"").replace(/[&<>"']/g,
+  c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function build(events){
+  let html = `<div class="logo">N1GHT</div>
+    <div class="thanks">ĎAKUJEM ZA DNEŠNÝ STREAM</div><div class="rule"></div>`;
+  for (const [action,title] of SECTIONS){
+    const rows = events.filter(e=>e.action===action);
+    if (!rows.length) continue;
+    html += `<h2>${title}</h2>`;
+    for (const e of rows){
+      const plat = e.platform && e.platform!=="manual"
+        ? ` <span class="plat">· ${esc(e.platform)}</span>` : "";
+      const detail = e.detail
+        ? ` <span class="detail">— ${esc(e.detail)}</span>` : "";
+      html += `<div class="name">@${esc(e.user)}${detail}${plat}</div>`;
+    }
+  }
+  if (!events.length)
+    html += `<div class="name">Ďakujem každému, kto dnes pozeral,
+      písal do chatu a bol tu so mnou. ❤️</div>`;
+  html += `<div class="final">Vidíme sa nabudúce!
+    <div class="socials"></div>
+</div>`;
+  credits.innerHTML = html;
+}
+
+function play(events){
+  if (playing) return;
+  playing = true;
+  build(events);
+  stage.classList.add("on");
+  // Rolovanie zdola nahor ako filmové titulky; rýchlosť podľa dĺžky,
+  // aby krátke titulky netrvali večnosť a dlhé sa dali čítať.
+  requestAnimationFrame(()=>{
+    const h = credits.scrollHeight, view = innerHeight;
+    const distance = h + view + 80;
+    const duration = Math.min(90000, Math.max(14000, distance/58*1000));
+    const anim = credits.animate(
+      [{transform:"translateY(0)"},
+       {transform:`translateY(${-distance}px)`}],
+      {duration, easing:"linear", fill:"forwards"});
+    anim.onfinish = ()=>{
+      stage.classList.remove("on");
+      setTimeout(()=>{ playing=false; credits.innerHTML=""; }, 1400);
+    };
+  });
+}
+
+async function poll(){
+  try{
+    const r = await fetch("/api/outro/state",{cache:"no-store"});
+    if (r.ok){
+      const s = await r.json();
+      if (s.seq && s.seq !== lastSeq){ lastSeq = s.seq; play(s.events||[]); }
+    }
+  }catch(e){ /* bot reštartuje, skúsi znova */ }
+}
+if (params.has("demo")){
+  play(DEMO);
+  addEventListener("click",()=>{ if(!playing) play(DEMO); });
+} else {
+  poll(); setInterval(poll, 2000);
+}
+</script>
+</body>
+</html>

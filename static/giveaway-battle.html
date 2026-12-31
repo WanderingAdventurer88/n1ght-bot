@@ -1,0 +1,2923 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<title>N1GHT Giveaway Battle Royale</title>
+<style>
+  html,body{margin:0;padding:0;background:transparent;overflow:hidden;height:100%}
+  canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+<canvas id="c" width="1280" height="720"></canvas>
+<script src="/battle-pixel.js"></script>
+<script src="/battle-sprites.js"></script>
+<script>
+"use strict";
+/* N1GHT Giveaway Battle Royale – OBS Browser Source (1280×720).
+   Výherca je vylosovaný vopred v bote podľa váh; táto animácia je
+   len vizualizácia – posledný zostávajúci je vždy vylosovaný výherca.
+
+   Voľný súboj ako pôvodná verzia: postavičky pobehujú po aréne
+   a bojujú medzi sebou, vyraďovanie prebieha podľa scenára.
+   Menovky sú malé a nad hlavou, aby neprekrývali postavičku
+   ani jej zbraň; dole beží komentár, hore počítadlo zostávajúcich.
+   Vizuál kvalitnej 2D hry: gladiátorská aréna (piesok, kamenné múry
+   a stĺpy, brány, tribúny s divákmi, bannery N1GHT, pochodne, prach,
+   súmračné svetlo), detailní bojovníci s kĺbovými končatinami.
+   EXTRÉM verzia: úskoky, blokovanie, kombá, knockback, útoky podľa
+   triedy (blesk/oheň, šípy, shurikeny, laser, strašenie), zranenia
+   (krívanie, poškodené brnenie, únava), živá aréna (kvety od divákov,
+   západ slnka, prachové víry), kamera (zoom na finále, slow-motion
+   víťazný úder), zvuky cez WebAudio a 4 arény na výber.
+   TEMNÝ PIXEL V2: celý svet (aréna + postavičky + efekty) sa kreslí
+   do nízkeho rozlíšenia a škáluje ostro (battle-pixel.js), postavičky
+   sú temné pixel sprity s rim light a svietiacimi očami/zbraňami
+   (battle-sprites.js), 4 temné arény gladiator/night/winter/lava.
+   Subovia majú podľa tieru 1-3 (z dát, inak odvodeného zo sub/weight)
+   zlaté brnenie a o niečo viac životov, nie sú neporaziteľní.
+   HUD, menovky a text zostávajú
+   ostré. Počas prihlasovania do giveaway widget ukazuje prázdnu arénu
+   a účastníci do nej postupne vstupujú bránami; po spustení battle
+   pokračujú tie isté postavičky. Pri mene je ikonka platformy
+   (Kick/Twitch/YouTube), výherca výrazne aj na víťaznej obrazovke.
+   Parametre: ?scale=1.2 (veľkosť), ?demo=12 (ukážka),
+   ?demo=12&signup=1 (ukážka prihlasovania + battle), ?sound=1 (zvuky,
+   predvolene vypnuté; ?sound=0 vynúti ticho), ?arena=gladiator|night|
+   winter|lava, ?bg=full (aj obloha) alebo ?bg=none (len kamenný okraj).
+   Aréna a zvuk sa nastavujú aj v dashboarde (🎁 Giveaway) a prídu
+   v scenári bitky; parameter v adrese má prednosť. Predvolene je
+   pozadie mimo arény priehľadné. */
+const W=1280,H=720;
+const params=new URLSearchParams(location.search);
+const SCALE=Math.min(2,Math.max(.4,parseFloat(params.get("scale")||"1")||1));
+const SOUND_PARAM=params.get("sound");        // "1" zap, "0" vyp, null = z dashboardu
+let soundOn=SOUND_PARAM==="1";
+const BG=params.get("bg")||"arena";   // arena | full | none
+const ARENA_NAMES=["gladiator","night","winter","lava"];
+let arenaName=ARENA_NAMES.includes(params.get("arena"))?params.get("arena"):"gladiator";
+const canvas=document.getElementById("c");
+let ctx=canvas.getContext("2d");
+function fit(){canvas.width=innerWidth;canvas.height=innerHeight;}
+addEventListener("resize",fit);fit();
+
+const CLASSES=["knight","ninja","mage","robot","archer","viking","pirate","ghost"];
+const COLORS=["#e11d48","#3b82f6","#22c55e","#f59e0b","#a855f7","#06b6d4",
+              "#ec4899","#84cc16","#f97316","#6366f1","#14b8a6","#eab308"];
+const KILL_LINES=["vyradil","poslal k zemi","knokautoval","vyhodil z arény",
+                  "rozsekal","odpálil","poslal spať"];
+function hash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619);}return h>>>0;}
+function rng(seed){let a=seed>>>0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lerp=(a,b,t)=>a+(b-a)*t;
+/* Tier suba 0-3: z dát účastníka, inak odvodený zo sub/weight.
+   Viac životov podľa tieru (mierne až výraznejšie), nikdy nesmrteľný –
+   smrteľný úder podľa scenára vždy prejde. */
+const TIER_HP=[1,1.18,1.38,1.65];
+function entrantTier(e,subWeight,data){
+  if(e&&e.tier!=null&&isFinite(e.tier))
+    return clamp(Math.round(e.tier),0,3);
+  if(!e||!e.sub||!(subWeight>1))return 0;
+  const w=e.weight||subWeight||1;
+  if(data&&data.chance_mode==="tier")   // váhy 1,2 / 1,4 / 1,6
+    return w>=1.55?3:(w>=1.32?2:1);
+  return w>=3.5?3:(w>=2.25?2:1);        // starý režim sub_weight
+}
+function entrantHp(e,subWeight,data){
+  return Math.round(100*TIER_HP[entrantTier(e,subWeight,data)]);
+}
+/* Text o šanciach subov podľa režimu z backendu. */
+function chanceNote(data){
+  if(!data||data.chance_mode==="equal")return "";
+  const tw=data.tier_weights;
+  const fmt=v=>String(Math.round(v*100)/100).replace(".",",");
+  if(tw&&tw.tier1!=null)
+    return `⭐ Subovia: tier 1 ${fmt(tw.tier1)}× · tier 2 ${fmt(tw.tier2)}× · tier 3 ${fmt(tw.tier3)}× (zlaté brnenie)`;
+  if(data.sub_weight>1)
+    return `⭐ Subovia majú ${fmt(data.sub_weight)}× väčšiu šancu (zlaté brnenie podľa tieru)`;
+  return "";
+}
+
+/* Ikonky platforiem pri menách (originálne z /icons/, Twitch doplnená).
+   Ak sa obrázok nenačíta, kreslí sa farebná značka s písmenom. */
+const PLATFORM_STYLE={kick:{c:"#53fc18",t:"K",label:"Kick"},
+  twitch:{c:"#9146ff",t:"T",label:"Twitch"},
+  youtube:{c:"#ff0033",t:"▶",label:"YouTube"}};
+const PLATFORM_ICONS={};
+Object.keys(PLATFORM_STYLE).forEach(k=>{
+  const img=new Image();img.src="/icons/"+k+".png";PLATFORM_ICONS[k]=img;
+});
+function drawPlatformIcon(platform,x,y,size){
+  const st=PLATFORM_STYLE[platform];if(!st)return;
+  const img=PLATFORM_ICONS[platform];
+  if(img&&img.complete&&img.naturalWidth>0){
+    ctx.save();ctx.imageSmoothingEnabled=true;
+    ctx.drawImage(img,x,y,size,size);ctx.restore();
+  }else{
+    ctx.save();ctx.fillStyle=st.c;rr(x,y,size,size,size*.28);ctx.fill();
+    ctx.fillStyle=platform==="kick"?"#0a2e05":"#fff";
+    ctx.font=`900 ${Math.round(size*.72)}px system-ui`;
+    ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText(st.t,x+size/2,y+size/2+1);ctx.restore();
+  }
+}
+
+/* ------------------------------------------------ zvuk (WebAudio, voliteľný)
+   Všetky zvuky sa generujú, žiadne externé súbory. Predvolene vypnuté,
+   zapína ?sound=1 alebo nastavenie v dashboarde. */
+let audio=null,masterOut=null,noiseBuf=null,crowdGain=null,lastClang=0;
+let ambientGain=null,ambientArena="",ambientFxT=0;
+function ensureAudio(){
+  if(!soundOn)return null;
+  try{
+    if(!audio){
+      audio=new (window.AudioContext||window.webkitAudioContext)();
+      const comp=audio.createDynamicsCompressor();
+      comp.threshold.value=-18;comp.ratio.value=8;
+      masterOut=audio.createGain();masterOut.gain.value=.9;
+      masterOut.connect(comp).connect(audio.destination);
+      noiseBuf=audio.createBuffer(1,audio.sampleRate,audio.sampleRate);
+      const d=noiseBuf.getChannelData(0);
+      for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+    }
+    if(audio.state==="suspended")audio.resume();
+    return audio;
+  }catch(e){return null;}
+}
+addEventListener("click",()=>ensureAudio());
+function tone(freq,dur,type,vol,slide,delay){
+  const ac=ensureAudio();if(!ac)return;
+  try{
+    const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+(delay||0);
+    o.type=type||"sine";o.frequency.setValueAtTime(freq,t);
+    if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(28,slide),t+dur);
+    g.gain.setValueAtTime(vol||.05,t);
+    g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+    o.connect(g).connect(masterOut);o.start(t);o.stop(t+dur+.02);
+  }catch(e){}
+}
+function noiseHit(dur,vol,freq,type,delay,slideTo,q){
+  const ac=ensureAudio();if(!ac)return;
+  try{
+    const src=ac.createBufferSource();src.buffer=noiseBuf;src.loop=true;
+    const f=ac.createBiquadFilter();f.type=type||"bandpass";
+    const t=ac.currentTime+(delay||0);
+    f.frequency.setValueAtTime(freq,t);f.Q.value=q||1;
+    if(slideTo)f.frequency.exponentialRampToValueAtTime(Math.max(40,slideTo),t+dur);
+    const g=ac.createGain();
+    g.gain.setValueAtTime(vol,t);
+    g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+    src.connect(f).connect(g).connect(masterOut);
+    src.start(t);src.stop(t+dur+.02);
+  }catch(e){}
+}
+function beep(freq,dur,type,vol,slide){tone(freq,dur,type,vol,slide);}
+const SFX={
+  swing(){noiseHit(.14,.05,2600,"bandpass",0,700,2.2);},
+  whoosh(){noiseHit(.2,.06,900,"bandpass",0,2400,1.6);},
+  clang(big){
+    const now=performance.now();
+    if(now-lastClang<70)return;lastClang=now;
+    const base=1500+Math.random()*900;
+    tone(base,.22,"square",big?.075:.045,base*.72);
+    tone(base*1.51,.16,"square",.028,base*1.1);
+    tone(base*2.76,.09,"sine",.02);
+    noiseHit(.07,.05,5200,"highpass");
+  },
+  thud(big){tone(big?92:120,.2,"sine",big?.16:.1,42);
+    noiseHit(.12,.07,320,"lowpass");},
+  block(){SFX.clang(false);tone(640,.12,"triangle",.05,420);},
+  dodge(){SFX.whoosh();},
+  bow(){noiseHit(.1,.04,1800,"bandpass",0,500,3);tone(320,.09,"triangle",.03,190);},
+  shuriken(){noiseHit(.22,.035,3400,"bandpass",0,5200,6);},
+  fireball(){noiseHit(.42,.09,420,"lowpass",0,120);
+    tone(160,.4,"sawtooth",.035,60);},
+  explosion(){noiseHit(.55,.16,240,"lowpass",0,60);tone(74,.5,"sine",.15,34);},
+  zap(){tone(1400,.16,"sawtooth",.05,180);noiseHit(.14,.06,4200,"highpass");},
+  laser(){tone(1900,.18,"sawtooth",.045,240);},
+  wail(){tone(880,.5,"sine",.055,1240);tone(932,.5,"sine",.04,1318,.02);},
+  scare(){tone(220,.45,"sawtooth",.05,660);noiseHit(.4,.05,1100,"bandpass",0,300,4);},
+  ko(){SFX.thud(true);SFX.clang(true);SFX.cheer(.8);},
+  cheer(intensity){
+    const ac=ensureAudio();if(!ac)return;
+    noiseHit(1.1,.05+(intensity||.5)*.07,950,"bandpass",0,1250,.55);
+    noiseHit(.8,.04+(intensity||.5)*.05,1500,"bandpass",.12,1100,.6);
+    for(let i=0;i<7;i++)
+      tone(700+Math.random()*700,.16,"sine",.012,900+Math.random()*500,
+           Math.random()*.45);
+  },
+  /* Ambient podľa arény: vietor (winter), praskanie lávy (lava),
+     nočné zvuky (night), jemné praskanie pochodní (gladiator).
+     Len generovaný šum/tóny, žiadne externé súbory. */
+  ambientStart(){
+    const ac=ensureAudio();if(!ac)return;
+    if(ambientGain&&ambientArena===arenaName)return;
+    SFX.ambientStop(true);
+    try{
+      const conf={winter:["bandpass",520,.7,.02,.07],
+        lava:["lowpass",210,.6,.032,.05],
+        night:["lowpass",420,.5,.01,.04],
+        gladiator:["bandpass",900,.4,.006,.1]}[arenaName]||
+        ["bandpass",700,.5,.01,.07];
+      const src=ac.createBufferSource();src.buffer=noiseBuf;src.loop=true;
+      const f=ac.createBiquadFilter();
+      f.type=conf[0];f.frequency.value=conf[1];f.Q.value=conf[2];
+      ambientGain=ac.createGain();ambientGain.gain.value=0;
+      ambientGain.gain.linearRampToValueAtTime(conf[3],ac.currentTime+1.8);
+      const lfo=ac.createOscillator(),lfoG=ac.createGain();
+      lfo.frequency.value=conf[4];lfoG.gain.value=conf[3]*.45;
+      lfo.connect(lfoG).connect(ambientGain.gain);lfo.start();
+      if(arenaName==="winter"){          // vietor sa prelieva
+        const lfo2=ac.createOscillator(),lfo2G=ac.createGain();
+        lfo2.frequency.value=.09;lfo2G.gain.value=260;
+        lfo2.connect(lfo2G).connect(f.frequency);lfo2.start();
+        ambientGain._lfo2=lfo2;
+      }
+      src.connect(f).connect(ambientGain).connect(masterOut);src.start();
+      ambientGain._src=src;ambientGain._lfo=lfo;ambientArena=arenaName;
+    }catch(e){}
+  },
+  ambientStop(immediate){
+    if(!ambientGain||!audio)return;
+    const g=ambientGain;ambientGain=null;ambientArena="";
+    try{
+      g.gain.setTargetAtTime(0,audio.currentTime,immediate?.05:.4);
+      setTimeout(()=>{try{g._src.stop();g._lfo.stop();
+        if(g._lfo2)g._lfo2.stop();}catch(e){}},
+        immediate?250:1600);
+    }catch(e){}
+  },
+  ambientFx(dt){   // občasné detaily: uhlíky, cvrčky, sova, pochodne
+    if(!soundOn||!ambientGain)return;
+    ambientFxT-=dt;if(ambientFxT>0)return;
+    if(arenaName==="lava"){
+      ambientFxT=.14+Math.random()*.55;
+      noiseHit(.05,.026,900+Math.random()*1700,"bandpass",0,300,4);
+    }else if(arenaName==="night"){
+      ambientFxT=1.5+Math.random()*2.8;
+      if(Math.random()<.72){
+        tone(4200,.07,"sine",.011,4650);
+        tone(4200,.07,"sine",.009,4650,.13);
+      }else tone(520,.36,"sine",.015,468);
+    }else if(arenaName==="winter"){
+      ambientFxT=2.2+Math.random()*3.2;
+      noiseHit(.85,.011,680,"bandpass",0,1150,1.2);
+    }else{
+      ambientFxT=1+Math.random()*2.2;
+      noiseHit(.04,.009,2400,"bandpass",0,900,3);
+    }
+  },
+  crowdStart(){
+    const ac=ensureAudio();if(!ac)return;
+    SFX.ambientStart();
+    if(crowdGain)return;
+    try{
+      const src=ac.createBufferSource();src.buffer=noiseBuf;src.loop=true;
+      const f=ac.createBiquadFilter();f.type="bandpass";
+      f.frequency.value=720;f.Q.value=.45;
+      crowdGain=ac.createGain();crowdGain.gain.value=0;
+      crowdGain.gain.linearRampToValueAtTime(.028,ac.currentTime+1.6);
+      const lfo=ac.createOscillator(),lfoG=ac.createGain();
+      lfo.frequency.value=.13;lfoG.gain.value=.011;
+      lfo.connect(lfoG).connect(crowdGain.gain);lfo.start();
+      src.connect(f).connect(crowdGain).connect(masterOut);src.start();
+      crowdGain._src=src;crowdGain._lfo=lfo;
+    }catch(e){}
+  },
+  crowdLevel(v){
+    if(crowdGain&&audio)
+      crowdGain.gain.setTargetAtTime(.02+v*.05,audio.currentTime,.5);
+  },
+  crowdStop(){
+    SFX.ambientStop(false);
+    if(!crowdGain||!audio)return;
+    const g=crowdGain;crowdGain=null;
+    try{
+      g.gain.setTargetAtTime(0,audio.currentTime,.4);
+      setTimeout(()=>{try{g._src.stop();g._lfo.stop();}catch(e){}},1600);
+    }catch(e){}
+  },
+  horn(){tone(196,.7,"sawtooth",.07);tone(294,.7,"sawtooth",.05);
+    tone(392,.9,"sawtooth",.045,null,.05);},
+  fanfare(){
+    [523,659,784,1047].forEach((f,i)=>{
+      tone(f,.42,"triangle",.09,null,i*.17);
+      tone(f/2,.42,"sawtooth",.03,null,i*.17);
+    });
+    tone(1319,.9,"triangle",.08,null,.72);
+    tone(1047,.9,"triangle",.06,null,.72);
+    SFX.cheer(1);
+  },
+  countdown(final){tone(final?880:440,final?.4:.16,"triangle",.07);},
+};
+
+/* ------------------------------------------------ stav animácie */
+let battle=null;          // dáta zo servera / dema
+let fighters=[],particles=[],projectiles=[],floaters=[],effects=[];
+let phase="idle";         // idle | signup | intro | fight | outro | fade
+let signup=null,signupId=null,fadeFrom=null,gateFlip=false,fromSignup=false;
+let lastBattleSignupId=null;
+let phaseT=0,globalAlpha=0,lastBattleId=null;
+let commentary="",hiddenCount=0,totalEntrants=0;
+let clash=null;           // práve prebiehajúce vyradenie (naháňačka + údery)
+let elimPlan=[],elimIdx=0,elimInterval=2,ambientT=0;
+let counterPop=0,lastCount=9,shake=0;
+let battleProgress=0,torchBoost=1,flowerT=2,whirlT=6,slowmoT=0;
+/* kamera: plynulý zoom/pan, punch-in pri K.O., jemný náklon */
+let cam={x:W/2,y:H/2,z:1},camPunch=0,camRoll=0;
+const EMBERS=Array.from({length:46},(_,i)=>{const r=rng(9000+i*37);
+  return {x:r()*W,y:r()*H,s:.8+r()*2.4,v:9+r()*26,ph:r()*6.28};});
+let bounds={cx:W/2,cy:430,rx:520,ry:185,minY:250,maxY:615};
+const INTRO=3.8,OUTRO=6.0,MAX_VISIBLE=36;
+
+
+/* ------------------------------------------------ témy arén */
+const ARENAS={
+  gladiator:{sand:["#8a6a42","#6f5230","#4c3820","#332412"],
+    stones:["#4c4238","#40372e","#574a3e","#352c24"],
+    trib:["#241a14","#140d09"],banner:["#5c1220","#8f1d2e","#420c18"],
+    sky:["#0b0e1e","#241430","#5c2a2e","#2a140e","#120806"],
+    mote:"#e8c491",scuff:"rgba(0,0,0,.3)",emblem:"rgba(230,190,130,.34)",
+    ringA:"rgba(0,0,0,.34)",ringB:"rgba(255,226,180,.12)",
+    gateGlow:"rgba(255,150,60,.36)",torch:1.15,glow:"255,180,90",
+    flame:["rgba(216,76,18,.92)","rgba(246,142,36,.95)","rgba(255,226,150,.98)"],
+    rim:"rgba(255,170,80,.55)"},
+  night:{sand:["#4a4c5e","#383a4c","#272938","#1a1c28"],
+    stones:["#343a4a","#2b3140","#3d4456","#232833"],
+    trib:["#12141f","#0a0b13"],banner:["#1c2a5e","#2c4390","#121c42"],
+    sky:["#03050e","#081026","#12204a","#0a1226","#04060f"],
+    mote:"#bcd6ff",scuff:"rgba(0,0,0,.34)",emblem:"rgba(190,210,255,.3)",
+    ringA:"rgba(0,0,0,.36)",ringB:"rgba(180,200,255,.12)",
+    gateGlow:"rgba(90,170,255,.34)",torch:1.5,glow:"110,190,255",
+    flame:["rgba(36,110,255,.92)","rgba(86,198,255,.95)","rgba(224,246,255,.98)"],
+    rim:"rgba(130,180,255,.55)"},
+  winter:{sand:["#c9d9e8","#a9bfd4","#7e97b2","#5c748e"],
+    stones:["#46586a","#3a4a5c","#52667a","#2f3e4e"],
+    trib:["#1c2836","#101922"],banner:["#0e3a5c","#1668a0","#082840"],
+    sky:["#2c4258","#42597a","#6d87a4","#3c5268","#1e2e40"],
+    mote:"#ffffff",scuff:"rgba(40,66,96,.26)",emblem:"rgba(40,70,105,.42)",
+    ringA:"rgba(50,80,115,.28)",ringB:"rgba(255,255,255,.4)",
+    gateGlow:"rgba(255,180,100,.3)",torch:.9,glow:"255,190,110",
+    flame:["rgba(216,76,18,.92)","rgba(246,142,36,.95)","rgba(255,226,150,.98)"],
+    rim:"rgba(175,224,255,.6)"},
+  lava:{sand:["#3d2c20","#2e2016","#1f150e","#140c07"],
+    stones:["#382a22","#2e221b","#44342a","#241a14"],
+    trib:["#1c0f0a","#100705"],banner:["#3d0808","#7a1414","#260505"],
+    sky:["#0d0408","#200a10","#42160e","#200e07","#0d0503"],
+    mote:"#ffab66",scuff:"rgba(0,0,0,.44)",emblem:"rgba(255,150,80,.34)",
+    ringA:"rgba(0,0,0,.44)",ringB:"rgba(255,140,60,.15)",
+    gateGlow:"rgba(255,105,35,.5)",torch:1.3,glow:"255,130,50",
+    flame:["rgba(205,52,10,.94)","rgba(244,110,24,.96)","rgba(255,214,130,.98)"],
+    rim:"rgba(255,130,50,.6)"},
+};
+function theme(){return ARENAS[arenaName]||ARENAS.gladiator;}
+/* sneh, hviezdy a lávové pukliny – vopred vygenerované, lacné kreslenie */
+const SNOW=Array.from({length:110},(_,i)=>{const r=rng(21000+i*29);
+  return {x:r()*W,y:r()*H,s:1+r()*2.6,v:26+r()*46,ph:r()*6.28};});
+const STARS=Array.from({length:120},(_,i)=>{const r=rng(31000+i*43);
+  return {x:r()*W,y:r()*330,s:.6+r()*1.7,ph:r()*6.28};});
+const CRACKS=Array.from({length:15},(_,i)=>{const r=rng(41000+i*67);
+  const a=r()*6.29,d=Math.sqrt(r())*.9;
+  let x=Math.cos(a)*d,y=Math.sin(a)*d;const pts=[[x,y]];
+  const dir=r()*6.29;
+  for(let k=0;k<5;k++){x+=Math.cos(dir+(r()-.5)*1.3)*(.09+r()*.1);
+    y+=Math.sin(dir+(r()-.5)*1.3)*(.05+r()*.06);pts.push([x,y]);}
+  return pts;});
+const LAVA_POOLS=Array.from({length:7},(_,i)=>{const r=rng(51000+i*83);
+  const a=r()*6.29,d=.72+r()*.24;
+  return {x:Math.cos(a)*d,y:Math.sin(a)*d,w:34+r()*66,ph:r()*6.28};});
+function capParticles(){   // strop častíc kvôli výkonu v OBS
+  if(particles.length>650)particles.splice(0,particles.length-650);
+}
+
+function fighterSize(n){
+  if(n<=2)return 68;if(n<=4)return 60;if(n<=6)return 54;if(n<=9)return 48;
+  if(n<=12)return 42;if(n<=16)return 37;if(n<=22)return 33;
+  if(n<=30)return 29;return 26;
+}
+/* Hranice pohybu nôh: hore musí zostať miesto na menovku nad hlavou,
+   dole na komentár. Väčšie postavičky = nižší strop arény. */
+function computeBounds(size){
+  const minY=108+size*2.52+34, maxY=618;
+  return {cx:W/2,cy:(minY+maxY)/2,rx:520,ry:(maxY-minY)/2,minY,maxY};
+}
+function randomPoint(rand){
+  const a=rand()*Math.PI*2,r=Math.sqrt(rand())*.92;
+  return {x:bounds.cx+Math.cos(a)*bounds.rx*r,
+          y:bounds.cy+Math.sin(a)*bounds.ry*r};
+}
+function clampToArena(f){
+  const dx=(f.x-bounds.cx)/bounds.rx,dy=(f.y-bounds.cy)/bounds.ry;
+  const d=dx*dx+dy*dy;
+  if(d>1){const k=1/Math.sqrt(d);
+    f.x=bounds.cx+dx*k*bounds.rx;f.y=bounds.cy+dy*k*bounds.ry;}
+  f.y=clamp(f.y,bounds.minY,bounds.maxY);
+}
+function alive(){return fighters.filter(f=>f.alive);}
+function startBattle(data){
+  if(!params.get("arena")&&ARENA_NAMES.includes(data.arena))
+    arenaName=data.arena;
+  if(SOUND_PARAM===null)soundOn=!!data.sound;
+  totalEntrants=data.entrants.length;
+  let entrants=data.entrants.slice();
+  hiddenCount=0;
+  if(entrants.length>MAX_VISIBLE){   // výherca musí byť vždy v zábere
+    const winner=entrants.find(e=>e.key===data.winner);
+    const others=entrants.filter(e=>e.key!==data.winner);
+    const step=others.length/(MAX_VISIBLE-1),picked=[];
+    for(let i=0;i<MAX_VISIBLE-1;i++)picked.push(others[Math.floor(i*step)]);
+    hiddenCount=entrants.length-MAX_VISIBLE;
+    entrants=picked.concat([winner]);
+    const shown=new Set(entrants.map(e=>e.key));
+    data={...data,elimination_order:data.elimination_order.filter(k=>shown.has(k))};
+  }
+  fromSignup=(phase==="signup");
+  const prevFighters=fromSignup?
+    new Map(fighters.map(f=>[f.key,f])):null;
+  if(fromSignup)lastBattleSignupId=signupId;
+  battle=data;signup=null;signupId=null;fadeFrom=null;
+  const rand=rng(hash("battle"+data.id));
+  const size=fighterSize(entrants.length);
+  bounds=computeBounds(size);
+  fighters=entrants.map(e=>{
+    const r=rng(hash(e.key+"#"+data.id));
+    const tier=entrantTier(e,data.sub_weight,data);
+    const gold=tier>0;
+    const maxHp=entrantHp(e,data.sub_weight,data);
+    const pos=randomPoint(r),tgt=randomPoint(r);
+    const prev=prevFighters?prevFighters.get(e.key):null;
+    if(prev){ /* plynulý prechod z prihlasovania: tá istá postavička */
+      prev.user=e.user;prev.platform=e.platform;prev.sub=e.sub;
+      prev.tier=tier;prev.weight=e.weight;
+      prev.gold=gold;prev.hp=maxHp;prev.maxHp=maxHp;prev.hpDisp=maxHp;
+      prev.alive=true;prev.fallT=0;prev.spawnT=1;prev.attackT=0;
+      prev.hitT=0;prev.blockT=0;prev.dodgeT=0;prev.fearT=0;prev.combo=0;
+      prev.size=prev.targetSize=size;prev.winner=e.key===data.winner;
+      return prev;
+    }
+    return {key:e.key,user:e.user,platform:e.platform,sub:e.sub,gold,tier,
+      weight:e.weight,
+      cls:CLASSES[Math.floor(r()*CLASSES.length)],
+      color:COLORS[Math.floor(r()*COLORS.length)],
+      x:pos.x,y:pos.y,vx:0,vy:0,tx:tgt.x,ty:tgt.y,wanderT:r()*2,
+      speed:58+r()*42,
+      size,targetSize:size,hp:maxHp,maxHp,hpDisp:maxHp,alive:true,
+      face:r()<.5?-1:1,bob:r()*6.28,anim:r()*6.28,attackT:0,hitT:0,fallT:0,spawnT:0,
+      kbx:0,kby:0,dodgeT:0,dodgeVx:0,dodgeVy:0,blockT:0,fearT:0,
+      combo:0,comboT:0,slashDir:1,sweatT:r()*2,castAlt:r()<.5,
+      winner:e.key===data.winner};
+  });
+  // rozostavenie bez prekrývania: pár kôl odpudzovania
+  for(let k=0;k<60;k++)separate(1/30,true);
+  /* Scenár vyraďovania: ku každej obeti vopred vybraný útočník, ktorý
+     v tom čase ešte žije. Výherca útočí častejšie, nech je vidieť.
+     Medzi vyradeniami všetci voľne pobehujú a šarvátkujú. */
+  const stillAlive=new Set(fighters.map(f=>f.key));
+  let lastAtt=null,lastAttRun=0;
+  elimPlan=data.elimination_order.map(vicKey=>{
+    const pool=[...stillAlive].filter(k=>k!==vicKey);
+    let attKey;
+    if(pool.includes(data.winner)&&rand()<.38)attKey=data.winner;
+    else attKey=pool[Math.floor(rand()*pool.length)];
+    if(attKey===lastAtt&&lastAttRun>=2&&pool.length>1){
+      const alt=pool.filter(k=>k!==attKey);
+      attKey=alt[Math.floor(rand()*alt.length)];
+    }
+    lastAttRun=attKey===lastAtt?lastAttRun+1:1;lastAtt=attKey;
+    stillAlive.delete(vicKey);
+    return {attKey,vicKey};
+  });
+  const fightBudget=Math.max(4,(data.duration||30)-INTRO-OUTRO);
+  elimInterval=fightBudget/Math.max(1,elimPlan.length);
+  particles=[];projectiles=[];floaters=[];effects=[];
+  clash=null;ambientT=.8;battleProgress=0;torchBoost=1;
+  flowerT=1.4;whirlT=5+Math.random()*5;slowmoT=0;
+  cam={x:W/2,y:H/2,z:1};camPunch=0;camRoll=0;
+  phase="intro";phaseT=0;elimIdx=0;
+  globalAlpha=0;commentary="";counterPop=0;lastCount=9;
+  ensureAudio();SFX.crowdStart();SFX.horn();SFX.cheer(.55);
+}
+
+/* ------------------------------------------------ prihlasovanie
+   Počas prihlasovania widget ukazuje arénu a účastníci do nej
+   postupne vstupujú bránami. Stav chodí pollingom z bota. */
+function syncSignup(data){
+  if(!params.get("arena")&&ARENA_NAMES.includes(data.arena))
+    arenaName=data.arena;
+  if(SOUND_PARAM===null)soundOn=!!data.sound;
+  if(signupId!==data.id){          // nová giveaway: prázdna aréna
+    signupId=data.id;fighters=[];particles=[];projectiles=[];
+    floaters=[];effects=[];clash=null;commentary="";
+    phase="signup";phaseT=0;globalAlpha=0;battleProgress=0;
+    cam={x:W/2,y:H/2,z:1};camPunch=0;camRoll=0;
+    ensureAudio();SFX.crowdStart();
+  }
+  signup=data;battle=data;fadeFrom=null;
+  totalEntrants=data.entrants.length;
+  if(soundOn)SFX.ambientStart();   // aréna sa mohla zmeniť
+  const visible=data.entrants.slice(0,MAX_VISIBLE);
+  hiddenCount=Math.max(0,totalEntrants-visible.length);
+  const size=fighterSize(clamp(visible.length,6,MAX_VISIBLE));
+  bounds=computeBounds(size);
+  const seen=new Set();
+  visible.forEach(e=>{
+    seen.add(e.key);
+    const tier=entrantTier(e,data.sub_weight,data);
+    const gold=tier>0;
+    const maxHp=entrantHp(e,data.sub_weight,data);
+    let f=fighters.find(x=>x.key===e.key);
+    if(!f){                        // nový účastník vojde bránou
+      const r=rng(hash(e.key+"#signup"+data.id));
+      gateFlip=!gateFlip;
+      const gateX=gateFlip?196:W-196;
+      const tgt=randomPoint(r);
+      f={key:e.key,user:e.user,platform:e.platform,sub:e.sub,gold,tier,
+        weight:e.weight,
+        cls:CLASSES[Math.floor(r()*CLASSES.length)],
+        color:COLORS[Math.floor(r()*COLORS.length)],
+        x:gateX,y:bounds.minY+26,vx:0,vy:0,tx:tgt.x,ty:tgt.y,
+        wanderT:2+r()*2,speed:58+r()*42,
+        size,targetSize:size,hp:maxHp,maxHp,hpDisp:maxHp,alive:true,
+        face:gateFlip?1:-1,bob:r()*6.28,anim:r()*6.28,attackT:0,hitT:0,
+        fallT:0,spawnT:0,kbx:0,kby:0,dodgeT:0,dodgeVx:0,dodgeVy:0,
+        blockT:0,fearT:0,combo:0,comboT:0,slashDir:1,sweatT:r()*2,
+        castAlt:r()<.5,winner:false};
+      fighters.push(f);
+      spawnHit(f.x,f.y-f.size*1.2,"#fde68a",10,.8);
+      floaters.push({x:f.x,y:f.y-f.size*2.55,text:"+ @"+e.user,
+        color:"#fde68a",t:0});
+      SFX.cheer(.22);
+    }
+    f.user=e.user;f.platform=e.platform;f.sub=e.sub;f.gold=gold;
+    f.tier=tier;f.weight=e.weight;
+    f.targetSize=size;
+    if(f.maxHp!==maxHp){f.maxHp=maxHp;f.hp=maxHp;f.hpDisp=maxHp;}
+  });
+  fighters=fighters.filter(f=>seen.has(f.key));
+}
+function endSignup(){
+  if(phase!=="signup")return;
+  phase="fade";phaseT=0;fadeFrom="signup";
+}
+
+/* ------------------------------------------------ súboje */
+function spawnHit(x,y,color,n,power){
+  for(let i=0;i<(n||10);i++){
+    const a=Math.random()*6.28,s=(40+Math.random()*170)*(power||1);
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-50,
+      life:.4+Math.random()*.5,t:0,color,size:2+Math.random()*4});
+  }
+  // iskry: krátke čiary letiace od miesta zásahu
+  for(let i=0;i<7;i++){
+    const a=Math.random()*6.28,sp=(190+Math.random()*260)*(power||1);
+    particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-70,
+      life:.22+Math.random()*.18,t:0,color:"#fde68a",size:2.4,spark:true});
+  }
+  particles.push({x,y,vx:0,vy:0,life:.45,t:0,color,size:8,ring:true});
+  capParticles();
+}
+function spawnDust(x,y,n){
+  for(let i=0;i<(n||4);i++)particles.push({
+    x:x+(Math.random()-.5)*26,y:y-Math.random()*5,
+    vx:(Math.random()-.5)*55,vy:-12-Math.random()*26,
+    life:.55+Math.random()*.5,t:0,color:"rgba(222,190,140,.6)",
+    size:5+Math.random()*8,dust:true});
+}
+/* Kvety/lupene hodené divákmi z tribún do arény. */
+function throwFlowers(n,big){
+  for(let i=0;i<(n||8);i++){
+    const fromLeft=Math.random()<.5;
+    const x=fromLeft?90+Math.random()*420:W-90-Math.random()*420;
+    const tx=bounds.cx+(Math.random()-.5)*bounds.rx*1.5;
+    const ty=bounds.cy+(Math.random()-.5)*bounds.ry*1.4;
+    particles.push({x,y:118+Math.random()*46,
+      vx:(tx-x)/1.5,vy:-120-Math.random()*110,grav:230,
+      life:1.7+Math.random()*.5,t:0,flower:true,
+      color:["#f9c6d3","#fff3e0","#f6c453","#e88ca0","#c084fc"][i%5],
+      size:(big?6:4.6)+Math.random()*4,rot:Math.random()*6.28});
+  }
+  capParticles();
+}
+/* Obrana obete: úskok alebo blok. Smrteľný úder podľa scenára vždy
+   prejde (férovosť), inak šanca podľa triedy – ninja uhýba, rytier
+   blokuje štítom. Vracia "hit" | "dodge" | "block". */
+function rollDefense(att,vic,lethal){
+  if(lethal||!vic.alive)return "hit";
+  const dodgeCh=vic.cls==="ninja"?.34:vic.cls==="ghost"?.26:.16;
+  const blockCh=vic.cls==="knight"?.34:vic.cls==="viking"?.22:.13;
+  const r=Math.random();
+  if(r<dodgeCh)return "dodge";
+  if(r<dodgeCh+blockCh)return "block";
+  return "hit";
+}
+function applyDefense(att,vic,outcome){
+  const dir=vic.x>=att.x?1:-1;
+  if(outcome==="dodge"){
+    vic.dodgeT=.34;
+    vic.dodgeVx=dir*(300+Math.random()*140);
+    vic.dodgeVy=(Math.random()-.5)*190;
+    vic.face=dir;
+    spawnDust(vic.x,vic.y,5);SFX.dodge();
+    floaters.push({x:vic.x,y:vic.y-vic.size*2.55,t:0,
+      text:"ÚSKOK!",color:"#7dd3fc"});
+    att.combo=0;
+  }else if(outcome==="block"){
+    vic.blockT=.42;vic.face=att.x>=vic.x?1:-1;
+    vic.kbx+=dir*95;
+    spawnHit(vic.x+vic.face*vic.size*.75,vic.y-vic.size*1.3,"#fde68a",9,1.05);
+    SFX.block();
+    floaters.push({x:vic.x,y:vic.y-vic.size*2.55,t:0,
+      text:"BLOK!",color:"#fde68a"});
+  }
+}
+function damage(att,vic,frac,lethal,outcome){
+  if(!vic.alive)return;
+  outcome=outcome||"hit";
+  if(outcome==="dodge"){applyDefense(att,vic,outcome);return;}
+  const before=vic.hp;
+  let target=lethal?0:Math.min(vic.hp,frac*vic.maxHp);
+  if(outcome==="block")target=vic.hp-(vic.hp-target)*.32;
+  vic.hp=target;
+  const dmg=Math.max(1,Math.round(before-vic.hp));
+  vic.hitT=.3;vic.face=att.x>=vic.x?1:-1;
+  const dir=vic.x>=att.x?1:-1;
+  vic.kbx+=dir*(lethal?300:outcome==="block"?40:165);
+  vic.kby+=(Math.random()-.5)*(lethal?90:46);
+  att.combo=(att.comboT>0?att.combo:0)+1;att.comboT=1.7;
+  spawnHit(vic.x,vic.y-vic.size*1.25,lethal?"#fbbf24":"#fda4af",
+           lethal?26:11,lethal?1.6:1);
+  if(outcome==="block")applyDefense(att,vic,outcome);
+  floaters.push({x:vic.x,y:vic.y-vic.size*2.55,t:0,
+    text:lethal?"K.O.!":"-"+dmg,color:lethal?"#fbbf24":"#fff",
+    big:lethal});
+  if(att.combo>=3&&!lethal)
+    floaters.push({x:att.x,y:att.y-att.size*2.8,t:0,
+      text:"KOMBO ×"+att.combo+"!",color:"#fb923c"});
+  if(lethal){
+    shake=Math.min(11,shake+7);spawnDust(vic.x,vic.y,12);
+    camPunch=1;camRoll=(Math.random()<.5?-1:1)*.014;
+    throwFlowers(10,true);SFX.ko();
+  }else if(outcome!=="block"){
+    if(["knight","ninja","viking","pirate","ghost"].includes(att.cls))
+      SFX.clang(false);
+    SFX.thud(false);
+  }
+  if(lethal)eliminate(att,vic);
+}
+function eliminate(att,vic){
+  vic.alive=false;vic.fallT=0.0001;vic.hp=0;
+  counterPop=1;
+  const left=alive().length;
+  const line=KILL_LINES[Math.floor(Math.random()*KILL_LINES.length)];
+  commentary=left>1?`💀 ${att.user} ${line} ${vic.user}! Zostáva ${left} bojovníkov`
+                   :`🏆 ${att.user} ${line} ${vic.user} a vyhráva!`;
+  spawnHit(vic.x,vic.y-vic.size*1.2,"#e11d48",28,1.75);
+  SFX.crowdLevel(clamp(1-left/Math.max(2,totalEntrants),0,1));
+}
+const RANGED=["mage","archer","robot","ninja","ghost"];
+/* Jeden úder podľa triedy: mág strieda ohnivú guľu a blesk,
+   lukostrelec šípy, ninja shurikeny, robot laser, duch strašenie,
+   ostatní sekajú zblízka (s kombami). Obrana sa losuje pri údere,
+   pri úskoku projektil viditeľne minie. */
+function strike(att,vic,frac,lethal){
+  att.face=vic.x>=att.x?1:-1;att.attackT=.38;att.slashDir*=-1;
+  const outcome=rollDefense(att,vic,lethal);
+  const missX=outcome==="dodge"?(vic.x>=att.x?1:-1)*(vic.size*2.1):0;
+  const tx=vic.x+missX,ty=vic.y-vic.size*1.3;
+  const sx=att.x+att.face*att.size*.8,sy=att.y-att.size*1.5;
+  if(att.cls==="mage"){
+    att.castAlt=!att.castAlt;
+    if(att.castAlt){           // blesk z oblohy / z palice
+      SFX.zap();
+      const pts=[];let px=tx+(Math.random()-.5)*30,py=ty-300;
+      pts.push([px,py]);
+      for(let i=1;i<7;i++){
+        px=lerp(px,tx,i/6)+(Math.random()-.5)*44;
+        py=ty-300+300*i/6;pts.push([px,py]);
+      }
+      pts.push([tx,ty]);
+      effects.push({type:"bolt",pts,t:0,life:.3});
+      effects.push({type:"flash",x:tx,y:ty,t:0,life:.22,color:"190,220,255"});
+      projectiles.push({x:sx,y:sy,tx,ty,t:0,dur:.13,att,vic,frac,lethal,
+        outcome,kind:"bolt",color:"#a5d8ff"});
+    }else{                     // ohnivá guľa
+      SFX.fireball();
+      projectiles.push({x:sx,y:sy,tx,ty,t:0,dur:.42,att,vic,frac,lethal,
+        outcome,kind:"fire",color:"#fb923c"});
+    }
+  }else if(att.cls==="archer"){
+    SFX.bow();
+    projectiles.push({x:sx,y:sy,tx,ty,t:0,dur:.34,att,vic,frac,lethal,
+      outcome,kind:"arrow",color:"#fbbf24"});
+    if(lethal||Math.random()<.4)   // sprievodné šípy len na efekt
+      [-46,46].forEach(off=>projectiles.push({
+        x:sx,y:sy-8,tx:tx+off,ty:ty+off*.3,t:-.07,dur:.36,att,vic,
+        frac:1,lethal:false,outcome:"hit",kind:"arrow",color:"#fbbf24",
+        decoy:true}));
+  }else if(att.cls==="ninja"){
+    SFX.shuriken();
+    projectiles.push({x:sx,y:sy,tx,ty,t:0,dur:.26,att,vic,frac,lethal,
+      outcome,kind:"shuriken",color:"#d9dee7"});
+    if(Math.random()<.45)
+      projectiles.push({x:sx,y:sy-10,tx:tx+34,ty:ty-16,t:-.09,dur:.28,
+        att,vic,frac:1,lethal:false,outcome:"hit",kind:"shuriken",
+        color:"#d9dee7",decoy:true});
+  }else if(att.cls==="robot"){
+    SFX.laser();
+    effects.push({type:"beam",x1:sx,y1:sy,x2:tx,y2:ty,t:0,life:.2,
+      color:"#22d3ee"});
+    projectiles.push({x:sx,y:sy,tx,ty,t:0,dur:.1,att,vic,frac,lethal,
+      outcome,kind:"laser",color:"#22d3ee"});
+  }else if(att.cls==="ghost"){
+    SFX.wail();SFX.scare();
+    vic.fearT=.8;
+    effects.push({type:"rings",x:sx,y:sy,t:0,life:.55,color:"#c4b5fd"});
+    projectiles.push({x:sx,y:sy,tx,ty,t:0,dur:.4,att,vic,frac,lethal,
+      outcome,kind:"wail",color:"#c4b5fd"});
+  }else{
+    SFX.swing();
+    damage(att,vic,frac,lethal,outcome);
+  }
+  if(lethal&&clash&&clash.isFinal)slowmoT=.85;   // víťazný úder spomalene
+}
+function startClash(){
+  const plan=elimPlan[elimIdx++];
+  const att=fighters.find(f=>f.key===plan.attKey);
+  const vic=fighters.find(f=>f.key===plan.vicKey);
+  const isFinal=elimIdx===elimPlan.length;
+  const hits=elimInterval>=3.4?4:(elimInterval>=1.7?3:1);
+  // údery v druhej polovici okna; dovtedy útočník obeť naháňa
+  const hitFracs=hits===4?[.68,.5,.3,0]:hits===3?[.55,.32,0]:[0];
+  const hitTimes=hits===4?[.44,.58,.72,.86]:hits===3?[.5,.67,.84]:[.72];
+  commentary=isFinal?`🏆 Finále! ${att.user} vs ${vic.user} – kto vyhrá?`
+                     :`⚔️ ${att.user} ide po ${vic.user}!`;
+  if(isFinal){SFX.cheer(.9);throwFlowers(14,true);}
+  clash={att,vic,t:0,window:elimInterval,isFinal,struck:0,
+         events:hitTimes.map((at,i)=>({at,frac:hitFracs[i],
+           lethal:i===hitTimes.length-1}))};
+}
+function separate(dt,hard){
+  const list=alive();
+  for(let i=0;i<list.length;i++)for(let j=i+1;j<list.length;j++){
+    const a=list[i],b=list[j];
+    let dx=b.x-a.x,dy=(b.y-a.y)*1.7;      // elipticky: menovky vedľa seba
+    let d=Math.hypot(dx,dy);
+    const minD=Math.max(a.size,b.size)*2.9;
+    if(d<minD){
+      if(d<.01){dx=Math.random()-.5;dy=Math.random()-.5;d=Math.hypot(dx,dy);}
+      const push=(minD-d)*(hard?.5:Math.min(1,dt*7))*.5;
+      const ux=dx/d,uy=dy/d;
+      a.x-=ux*push;a.y-=uy*push/1.7;
+      b.x+=ux*push;b.y+=uy*push/1.7;
+    }
+  }
+}
+/* Voľný pohyb: potulovanie, naháňačka útočníka, útek obete,
+   vzájomné odpudzovanie, aby sa postavičky ani menovky neprekrývali. */
+function updateMovement(dt,now,speedScale){
+  const list=alive();
+  list.forEach(f=>{
+    let tx=f.tx,ty=f.ty,sp=f.speed*(speedScale||1);
+    if(clash&&f===clash.att&&clash.vic.alive){
+      const d=Math.hypot(clash.vic.x-f.x,clash.vic.y-f.y);
+      if(d<(f.size+clash.vic.size)*1.5){tx=f.x;ty=f.y;sp=0;
+        f.face=clash.vic.x>=f.x?1:-1;}
+      else{tx=clash.vic.x;ty=clash.vic.y;sp=225;}
+    }else if(clash&&f===clash.vic){
+      tx=f.x+(f.x-clash.att.x)*2;ty=f.y+(f.y-clash.att.y)*2;sp=148;
+    }else{
+      f.wanderT-=dt;
+      if(f.wanderT<=0||Math.hypot(f.tx-f.x,f.ty-f.y)<26){
+        const p=randomPoint(Math.random);
+        f.tx=p.x;f.ty=p.y;f.wanderT=1.6+Math.random()*2.4;
+      }
+    }
+    const hurtFrac=1-f.hp/f.maxHp;
+    if(hurtFrac>.65)sp*=.62;else if(hurtFrac>.4)sp*=.82;  // únava/zranenie
+    if(f.fearT>0)sp*=.55;
+    const dx=tx-f.x,dy=ty-f.y,d=Math.hypot(dx,dy)||1;
+    const k=1-Math.exp(-dt*3.2);
+    f.vx=lerp(f.vx,dx/d*sp,k);f.vy=lerp(f.vy,dy/d*sp,k);
+    f.x+=f.vx*dt;f.y+=f.vy*dt;
+    /* knockback + úskok: krátke extra posuny s tlmením a prachom */
+    if(Math.abs(f.kbx)>4||Math.abs(f.kby)>4){
+      f.x+=f.kbx*dt;f.y+=f.kby*dt;
+      const damp=Math.exp(-dt*7);f.kbx*=damp;f.kby*=damp;
+      if(Math.random()<dt*22)spawnDust(f.x,f.y,1);
+    }
+    if(f.dodgeT>0){
+      f.x+=f.dodgeVx*dt;f.y+=f.dodgeVy*dt;
+      const damp=Math.exp(-dt*6);f.dodgeVx*=damp;f.dodgeVy*=damp;
+      particles.push({x:f.x,y:f.y-f.size*.9,vx:-f.dodgeVx*.25,vy:0,
+        life:.28,t:0,color:"rgba(190,225,255,.75)",size:3,streak:true,
+        ang:Math.atan2(f.dodgeVy,f.dodgeVx)});
+    }
+    const spdNow=Math.hypot(f.vx,f.vy);
+    f.anim=(f.anim||0)+spdNow*dt/(f.size*.85);
+    if(spdNow>150&&Math.random()<dt*7)spawnDust(f.x,f.y,1);
+    if(spdNow>90&&Math.random()<dt*5)particles.push({   // stopy v piesku
+      x:f.x+(Math.random()-.5)*10,y:f.y+2,vx:0,vy:0,life:1.6,t:0,
+      color:"rgba(96,62,32,.4)",size:f.size*.16,foot:true,
+      ang:Math.atan2(f.vy,f.vx)});
+    if(Math.abs(f.vx)>14)f.face=f.vx>0?1:-1;
+    clampToArena(f);
+  });
+  separate(dt,false);
+  list.forEach(clampToArena);
+}
+/* Šarvátky mimo scenára: len vizuál + drobné poškodenie s podlahou,
+   aby nikto nezomrel mimo poradia vyraďovania. */
+function ambientSkirmish(){
+  const list=alive();
+  if(list.length<3)return;
+  const att=list[Math.floor(Math.random()*list.length)];
+  if(clash&&(att===clash.att||att===clash.vic))return;
+  let best=null,bd=1e9;
+  list.forEach(o=>{if(o!==att&&(!clash||o!==clash.vic)){
+    const d=Math.hypot(o.x-att.x,o.y-att.y);
+    if(d<bd){bd=d;best=o;}
+  }});
+  if(!best||bd>(RANGED.includes(att.cls)?340:300))return;
+  /* drobné poškodenie s podlahou 45 % – nikto nezomrie mimo scenára,
+     ale úskoky/bloky/kombá vidieť aj v šarvátkach */
+  const floorFrac=.45;
+  const curFrac=best.hp/best.maxHp;
+  const frac=Math.max(floorFrac,curFrac-.05-Math.random()*.04);
+  strike(att,best,frac,false);
+}
+function updateFight(dt,now){
+  updateMovement(dt,now,1);
+  ambientT-=dt;
+  if(ambientT<=0){ambientSkirmish();ambientT=.45+Math.random()*.6;}
+  if(!clash){
+    if(elimIdx>=elimPlan.length){
+      if(alive().length<=1)startOutro();
+      return;
+    }
+    startClash();
+  }
+  clash.t+=dt;
+  const frac=clash.t/clash.window;
+  const dist=Math.hypot(clash.vic.x-clash.att.x,clash.vic.y-clash.att.y);
+  const ranged=RANGED.includes(clash.att.cls);
+  const inRange=ranged?dist<330:dist<(clash.att.size+clash.vic.size)*1.75;
+  while(clash.struck<clash.events.length){
+    const ev=clash.events[clash.struck];
+    // úder, keď je útočník dosť blízko; najneskôr v naplánovanom čase
+    if(frac<ev.at&&!(inRange&&frac>ev.at-.3))break;
+    clash.struck++;
+    strike(clash.att,clash.vic,ev.frac,ev.lethal);
+  }
+  if(clash.struck>=clash.events.length&&!clash.vic.alive&&
+     frac>=.99){
+    clash=null;   // ďalšie vyradenie hneď, bitka plynule pokračuje
+  }
+}
+function startOutro(){
+  phase="outro";phaseT=0;commentary="";clash=null;
+  const w=fighters.find(f=>f.winner);
+  if(w){w.tx=W/2;w.ty=492;w.targetSize=70;w.face=1;}
+  for(let i=0;i<90;i++){
+    const petal=i%2===0;
+    particles.push({
+      x:Math.random()*W,y:-20-Math.random()*160,vx:-40+Math.random()*80,
+      vy:petal?55+Math.random()*70:90+Math.random()*160,
+      life:3+Math.random()*2.5,t:0,confetti:!petal,petal,
+      color:petal?["#f9c6d3","#fff3e0","#f6c453","#e88ca0"][i%4]
+                 :COLORS[i%COLORS.length],
+      size:petal?5+Math.random()*5:4+Math.random()*6,rot:Math.random()*6.28});
+  }
+  throwFlowers(26,true);
+  SFX.fanfare();SFX.crowdLevel(1);
+}
+
+/* ------------------------------------------------ kreslenie postavičiek */
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+function shade(hex,amt){ // zosvetlenie/stmavenie hex farby
+  const n=parseInt(hex.slice(1),16);
+  const c=v=>clamp(Math.round(v+amt),0,255);
+  return `rgb(${c(n>>16)},${c(n>>8&255)},${c(n&255)})`;
+}
+/* Gladiátorská aréna: piesková podlaha, kamenné múry a stĺpy, brány,
+   tribúny s divákmi v tieni, bannery N1GHT, pochodne a prach vo vzduchu.
+   Súmračné svetlo, žiadne neónové pásy. Mimo arény zostáva widget
+   priehľadný (bg=full dokreslí súmračnú oblohu, bg=none nechá len
+   kamenný okraj arény). */
+const CROWD=Array.from({length:170},(_,i)=>{const r=rng(4100+i*53);
+  return {u:r(),row:Math.floor(r()*4),s:.75+r()*.6,ph:r()*6.28,
+    c:["#17131a","#1e1820","#241c22","#191720","#201a18","#14161e"][i%6]};});
+const SAND=Array.from({length:420},(_,i)=>{const r=rng(7700+i*31);
+  const a=r()*6.29,d=Math.sqrt(r());
+  return {x:Math.cos(a)*d,y:Math.sin(a)*d,s:.8+r()*2.6,
+    c:r()<.5?"rgba(0,0,0,.22)":"rgba(255,240,210,.13)"};});
+const SCUFFS=Array.from({length:26},(_,i)=>{const r=rng(9900+i*71);
+  const a=r()*6.29,d=Math.sqrt(r())*.88;
+  return {x:Math.cos(a)*d,y:Math.sin(a)*d,w:26+r()*70,rot:r()*3.14};});
+const MOTES=Array.from({length:48},(_,i)=>{const r=rng(12000+i*41);
+  return {x:r()*W,y:r()*H,s:.7+r()*1.9,v:5+r()*13,ph:r()*6.28};});
+function stoneBlock(x,y,w,h,tone){
+  const g=ctx.createLinearGradient(x,y,x,y+h);
+  g.addColorStop(0,shade(tone,11));g.addColorStop(.5,tone);
+  g.addColorStop(1,shade(tone,-19));
+  ctx.fillStyle=g;ctx.fillRect(x,y,w,h);
+  ctx.strokeStyle="rgba(4,5,10,.66)";ctx.lineWidth=1.4;
+  ctx.strokeRect(x+.7,y+.7,w-1.4,h-1.4);
+  ctx.fillStyle="rgba(255,255,255,.07)";ctx.fillRect(x+2,y+2,w-4,2.4);
+}
+function drawTorch(x,y,sc,now,seed){
+  ctx.save();ctx.translate(x,y);ctx.scale(sc,sc);
+  const fl=(1+Math.sin(now*11+seed)*.16+Math.sin(now*23+seed*2)*.07)*
+    (0.8+torchBoost*.45);
+  const glow=ctx.createRadialGradient(0,-16,2,0,-16,74*fl);
+  glow.addColorStop(0,`rgba(${theme().glow},${clamp(.32*torchBoost,0,.68)})`);
+  glow.addColorStop(.5,`rgba(${theme().glow},${clamp(.12*torchBoost,0,.28)})`);
+  glow.addColorStop(1,`rgba(${theme().glow},0)`);
+  ctx.fillStyle=glow;ctx.beginPath();ctx.arc(0,-16,74*fl,0,6.29);ctx.fill();
+  // držiak a miska
+  ctx.strokeStyle="#17100a";ctx.lineWidth=6;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(0,34);ctx.lineTo(0,-2);ctx.stroke();
+  ctx.fillStyle="#241812";
+  ctx.beginPath();ctx.moveTo(-15,-4);ctx.lineTo(15,-4);ctx.lineTo(8,8);
+  ctx.lineTo(-8,8);ctx.closePath();ctx.fill();
+  ctx.strokeStyle="#17100a";ctx.lineWidth=2;ctx.stroke();
+  // plameň – tri vrstvy, vlaje do strany
+  const sway=Math.sin(now*7+seed)*3.4;
+  const flame=(w,h,col,off)=>{
+    ctx.fillStyle=col;ctx.beginPath();
+    ctx.moveTo(-w,-6);
+    ctx.quadraticCurveTo(-w*.7,-h*.55,sway+off,-h*fl);
+    ctx.quadraticCurveTo(w*.75,-h*.5,w,-6);
+    ctx.quadraticCurveTo(0,2,-w,-6);ctx.fill();
+  };
+  const fc=theme().flame;
+  flame(13,46,fc[0],0);
+  flame(9,36,fc[1],1.5);
+  flame(5,24,fc[2],2.5);
+  ctx.restore();
+}
+function drawBanner(x,y,w,h,now,seed,label){
+  const wave=Math.sin(now*2.1+seed)*(4+counterPop*5+((clash&&clash.isFinal)?3:0));
+  ctx.save();
+  // tyč
+  ctx.strokeStyle="#241708";ctx.lineWidth=5;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(x-w/2-8,y);ctx.lineTo(x+w/2+8,y);ctx.stroke();
+  ctx.fillStyle="#c9a24d";
+  ctx.beginPath();ctx.arc(x-w/2-10,y,4.5,0,6.29);ctx.fill();
+  ctx.beginPath();ctx.arc(x+w/2+10,y,4.5,0,6.29);ctx.fill();
+  // látka s vlnou a zárezom dole
+  const g=ctx.createLinearGradient(x-w/2,y,x+w/2,y);
+  const bc=theme().banner;
+  g.addColorStop(0,bc[0]);g.addColorStop(.45,bc[1]);g.addColorStop(1,bc[2]);
+  ctx.fillStyle=g;ctx.beginPath();
+  ctx.moveTo(x-w/2,y+3);ctx.lineTo(x+w/2,y+3);
+  ctx.quadraticCurveTo(x+w/2+wave*.4,y+h*.55,x+w/2+wave,y+h);
+  ctx.lineTo(x+wave*.6,y+h*.84);
+  ctx.lineTo(x-w/2+wave,y+h);
+  ctx.quadraticCurveTo(x-w/2+wave*.4,y+h*.55,x-w/2,y+3);
+  ctx.closePath();ctx.fill();
+  ctx.strokeStyle="rgba(40,8,14,.8)";ctx.lineWidth=2;ctx.stroke();
+  // zlatý lem a znak
+  ctx.strokeStyle="rgba(216,178,92,.8)";ctx.lineWidth=2.4;
+  ctx.beginPath();
+  ctx.moveTo(x-w/2+7,y+10);ctx.lineTo(x+w/2-7,y+10);
+  ctx.quadraticCurveTo(x+w/2-7+wave*.4,y+h*.55,x+w/2-7+wave,y+h-8);
+  ctx.lineTo(x+wave*.6,y+h*.84+2);
+  ctx.lineTo(x-w/2+7+wave,y+h-8);
+  ctx.quadraticCurveTo(x-w/2+7+wave*.4,y+h*.55,x-w/2+7,y+10);
+  ctx.stroke();
+  /* diamantový znak ako v návrhoch arén + prípadne N1GHT */
+  ctx.fillStyle="#e9eef7";
+  const ex=x+wave*.3,ey=y+h*.34,es=w*.17;
+  ctx.beginPath();
+  ctx.moveTo(ex,ey-es*1.5);ctx.lineTo(ex+es,ey-es*.2);
+  ctx.lineTo(ex+es*.45,ey+es*1.1);ctx.lineTo(ex,ey+es*1.7);
+  ctx.lineTo(ex-es*.45,ey+es*1.1);ctx.lineTo(ex-es,ey-es*.2);
+  ctx.closePath();ctx.fill();
+  ctx.fillRect(ex-es*.32,ey+es*2.05,es*.64,es*.64);
+  if(label){
+    ctx.fillStyle="#f3d489";ctx.textAlign="center";
+    ctx.font=`900 ${Math.round(w*.19)}px Georgia,serif`;
+    ctx.fillText(label,x+wave*.4,y+h*.74);
+  }
+  ctx.restore();
+}
+function drawColumn(x,yTop,yBot,w){
+  const h=yBot-yTop;
+  // driek so žliabkovaním
+  const st=theme().stones;
+  const g=ctx.createLinearGradient(x-w/2,0,x+w/2,0);
+  g.addColorStop(0,shade(st[1],-12));g.addColorStop(.35,st[0]);
+  g.addColorStop(.62,shade(st[2],12));g.addColorStop(1,shade(st[3],-10));
+  ctx.fillStyle=g;ctx.fillRect(x-w/2,yTop+22,w,h-52);
+  ctx.strokeStyle="rgba(0,0,0,.38)";ctx.lineWidth=1.6;
+  for(let i=-2;i<=2;i++){
+    ctx.beginPath();ctx.moveTo(x+i*w*.17,yTop+26);
+    ctx.lineTo(x+i*w*.17,yBot-34);ctx.stroke();
+  }
+  // škáry blokov
+  ctx.strokeStyle="rgba(0,0,0,.32)";
+  for(let y=yTop+58;y<yBot-40;y+=44){
+    ctx.beginPath();ctx.moveTo(x-w/2,y);ctx.lineTo(x+w/2,y);ctx.stroke();
+  }
+  // hlavica a pätka
+  stoneBlock(x-w*.72,yTop,w*1.44,16,st[0]);
+  stoneBlock(x-w*.6,yTop+16,w*1.2,12,st[1]);
+  stoneBlock(x-w*.62,yBot-30,w*1.24,14,st[1]);
+  stoneBlock(x-w*.78,yBot-16,w*1.56,16,st[3]);
+}
+function drawGate(cx,baseY,w,h){
+  // kamenný oblúk
+  ctx.fillStyle=theme().stones[1];
+  ctx.beginPath();
+  ctx.moveTo(cx-w/2-12,baseY);ctx.lineTo(cx-w/2-12,baseY-h+w/2);
+  ctx.arc(cx,baseY-h+w/2,w/2+12,Math.PI,0);
+  ctx.lineTo(cx+w/2+12,baseY);ctx.closePath();ctx.fill();
+  ctx.strokeStyle="rgba(4,5,10,.65)";ctx.lineWidth=2;ctx.stroke();
+  // klenáky
+  ctx.strokeStyle="rgba(0,0,0,.45)";ctx.lineWidth=2;
+  for(let i=0;i<=6;i++){
+    const a=Math.PI+i*Math.PI/6;
+    ctx.beginPath();
+    ctx.moveTo(cx+Math.cos(a)*(w/2+1),baseY-h+w/2+Math.sin(a)*(w/2+1));
+    ctx.lineTo(cx+Math.cos(a)*(w/2+12),baseY-h+w/2+Math.sin(a)*(w/2+12));
+    ctx.stroke();
+  }
+  // tmavý otvor + mreže
+  const g=ctx.createLinearGradient(0,baseY-h,0,baseY);
+  g.addColorStop(0,"#04050a");g.addColorStop(1,"#100c08");
+  ctx.fillStyle=g;ctx.beginPath();
+  ctx.moveTo(cx-w/2,baseY);ctx.lineTo(cx-w/2,baseY-h+w/2);
+  ctx.arc(cx,baseY-h+w/2,w/2,Math.PI,0);
+  ctx.lineTo(cx+w/2,baseY);ctx.closePath();ctx.fill();
+  ctx.save();ctx.clip();
+  ctx.strokeStyle="rgba(140,150,165,.5)";ctx.lineWidth=3.4;
+  for(let i=-3;i<=3;i++){
+    ctx.beginPath();ctx.moveTo(cx+i*w/7,baseY-h);
+    ctx.lineTo(cx+i*w/7,baseY);ctx.stroke();
+  }
+  ctx.lineWidth=4;
+  [.35,.68].forEach(k=>{
+    ctx.beginPath();ctx.moveTo(cx-w/2,baseY-h*k);
+    ctx.lineTo(cx+w/2,baseY-h*k);ctx.stroke();
+  });
+  // teplá žiara zvnútra
+  const ig=ctx.createRadialGradient(cx,baseY-8,4,cx,baseY-8,w*.8);
+  ig.addColorStop(0,theme().gateGlow);ig.addColorStop(1,"rgba(255,160,70,0)");
+  ctx.fillStyle=ig;ctx.fillRect(cx-w/2,baseY-h,w,h);
+  ctx.restore();
+}
+function drawArenaLayer(now,layer){
+  const cx=bounds.cx,cy=bounds.cy-8,rx=bounds.rx+52,ry=bounds.ry+58;
+  const sandTop=cy-ry;
+  const wallTop=Math.max(100,sandTop-118);
+  if(layer==="dynamic"){
+    /* len pohyblivé časti: diváci, vlajúce bannery, pochodne, prach */
+    if(BG==="none")return;
+    const left=64,right=W-64;
+    const tribH=clamp(sandTop-wallTop-16,44,96),tribY=wallTop;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(left+26,tribY+tribH+26);ctx.lineTo(left+64,tribY);
+    ctx.lineTo(right-64,tribY);ctx.lineTo(right-26,tribY+tribH+26);
+    ctx.closePath();ctx.clip();
+    const excite=(phase==="intro"||phase==="outro")?3.2:
+      (clash&&clash.isFinal)?2.6:1.5+counterPop*2.2;
+    CROWD.forEach(p=>{
+      const x=left+84+p.u*(right-left-168);
+      const wave=(phase==="outro"||(clash&&clash.isFinal))?
+        Math.max(0,Math.sin(now*3.4-p.u*12.6))*7:0;
+      const y=tribY+12+p.row*(tribH-16)/3-wave+
+        Math.abs(Math.sin(now*2.6+p.ph))*excite;
+      ctx.fillStyle=p.c;
+      ctx.beginPath();ctx.arc(x,y,4.6*p.s,0,6.29);
+      ctx.moveTo(x+6.4*p.s,y+7*p.s);
+      ctx.ellipse(x,y+7*p.s,6.4*p.s,5*p.s,0,0,6.29);
+      ctx.fill();
+      if(Math.sin(now*3.1+p.ph*2)>.72){
+        ctx.strokeStyle=p.c;ctx.lineWidth=2.4*p.s;ctx.lineCap="round";
+        ctx.beginPath();ctx.moveTo(x-5*p.s,y+6*p.s);
+        ctx.lineTo(x-9*p.s,y-6*p.s);
+        ctx.moveTo(x+5*p.s,y+6*p.s);ctx.lineTo(x+9*p.s,y-6*p.s);
+        ctx.stroke();
+      }
+    });
+    ctx.restore();
+    const wallY=tribY+tribH+8;
+    drawBanner(356,wallY+2,62,118,now,1.3,"");
+    drawBanner(W-356,wallY+2,62,118,now,4.1,"");
+    drawBanner(cx,wallY-2,92,142,now,2.6,"N1GHT");
+    const colTop=Math.max(118,wallTop+6);
+    drawTorch(74,colTop-16,1.05,now,1.7);
+    drawTorch(W-74,colTop-16,1.05,now,4.4);
+    drawTorch(196,wallTop+52,.8,now,2.9);
+    drawTorch(W-196,wallTop+52,.8,now,5.6);
+    ctx.save();
+    MOTES.forEach(e=>{
+      const y=H-((e.y+now*e.v)%H),x=e.x+Math.sin(now*.7+e.ph)*18;
+      ctx.globalAlpha=globalAlpha*(.1+.22*Math.abs(Math.sin(now+e.ph)));
+      ctx.fillStyle=theme().mote;
+      ctx.beginPath();ctx.arc(x,y,e.s,0,6.29);ctx.fill();
+    });
+    ctx.restore();ctx.globalAlpha=globalAlpha;
+    return;
+  }
+  if(BG==="full"){
+    // súmračná obloha
+    const sky=ctx.createLinearGradient(0,0,0,H),sk=theme().sky;
+    sky.addColorStop(0,sk[0]);sky.addColorStop(.38,sk[1]);
+    sky.addColorStop(.62,sk[2]);sky.addColorStop(.8,sk[3]);
+    sky.addColorStop(1,sk[4]);
+    ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+    /* slnko/mesiac kreslí dynamická vrstva – počas boja zapadá */
+    // vzdialené kopce a silueta kolosea
+    ctx.fillStyle="rgba(10,9,18,.85)";
+    ctx.beginPath();ctx.moveTo(0,wallTop+16);
+    for(let x=0;x<=W;x+=80)
+      ctx.lineTo(x,wallTop+16-Math.abs(Math.sin(x*.011))*44-12);
+    ctx.lineTo(W,wallTop+16);ctx.closePath();ctx.fill();
+  }
+  if(BG!=="none"){
+    const left=64,right=W-64;
+    /* --- tribúny s divákmi v tieni --- */
+    const tribH=clamp(sandTop-wallTop-16,44,96);
+    const tribY=wallTop;
+    const tg=ctx.createLinearGradient(0,tribY,0,tribY+tribH+30);
+    tg.addColorStop(0,theme().trib[0]);tg.addColorStop(1,theme().trib[1]);
+    ctx.fillStyle=tg;
+    ctx.beginPath();
+    ctx.moveTo(left+26,tribY+tribH+26);ctx.lineTo(left+64,tribY);
+    ctx.lineTo(right-64,tribY);ctx.lineTo(right-26,tribY+tribH+26);
+    ctx.closePath();ctx.fill();
+    // stupne tribún
+    ctx.save();ctx.clip();
+    if(layer==="static")for(let r2=0;r2<4;r2++){
+      ctx.fillStyle=r2%2?"rgba(0,0,0,.20)":"rgba(255,220,180,.05)";
+      ctx.fillRect(left,tribY+r2*tribH/4,right-left,tribH/4);
+    }
+    const excite=(phase==="intro"||phase==="outro")?3.2:
+      (clash&&clash.isFinal)?2.6:1.5+counterPop*2.2;
+    if(layer==="dynamic")CROWD.forEach(p=>{
+      const x=left+84+p.u*(right-left-168);
+      const wave=(phase==="outro"||(clash&&clash.isFinal))?
+        Math.max(0,Math.sin(now*3.4-p.u*12.6))*7:0;
+      const y=tribY+12+p.row*(tribH-16)/3-wave+
+        Math.abs(Math.sin(now*2.6+p.ph))*excite;
+      ctx.fillStyle=p.c;
+      ctx.beginPath();ctx.arc(x,y,4.6*p.s,0,6.29);                  // hlava
+      ctx.moveTo(x+6.4*p.s,y+7*p.s);
+      ctx.ellipse(x,y+7*p.s,6.4*p.s,5*p.s,0,0,6.29);
+      ctx.fill();                                                    // ramená
+      if(Math.sin(now*3.1+p.ph*2)>.72){                              // ruky hore
+        ctx.strokeStyle=p.c;ctx.lineWidth=2.4*p.s;ctx.lineCap="round";
+        ctx.beginPath();ctx.moveTo(x-5*p.s,y+6*p.s);
+        ctx.lineTo(x-9*p.s,y-6*p.s);
+        ctx.moveTo(x+5*p.s,y+6*p.s);ctx.lineTo(x+9*p.s,y-6*p.s);
+        ctx.stroke();
+      }
+    });
+    // súmračné svetlo na tribúnach zľava
+    const lg=ctx.createLinearGradient(left,0,right,0);
+    if(layer==="static"){
+    lg.addColorStop(0,`rgba(${theme().glow},.13)`);
+    lg.addColorStop(.55,`rgba(${theme().glow},0)`);
+    lg.addColorStop(1,"rgba(2,3,10,.42)");
+    ctx.fillStyle=lg;ctx.fillRect(left,tribY,right-left,tribH+30);}
+    ctx.restore();
+    // rímsa nad tribúnami
+    stoneBlock(left+52,tribY-10,right-left-104,13,theme().stones[1]);
+
+    /* --- zadný kamenný múr s oblúkmi --- */
+    const wallY=tribY+tribH+8,wallBot=sandTop+34;
+    ctx.save();
+    ctx.beginPath();ctx.rect(left+18,wallY,right-left-36,wallBot-wallY);
+    ctx.clip();
+    const tones=theme().stones;
+    let row=0;
+    for(let y=wallY;y<wallBot;y+=27,row++){
+      const off=row%2?46:0;
+      for(let x=left-20+off;x<right;x+=92)
+        stoneBlock(x,y,92,27,tones[(row+Math.round(x/92))&3]);
+    }
+    // oblúkové výklenky
+    for(let i=0;i<9;i++){
+      const ax=left+118+i*(right-left-236)/8;
+      if(Math.abs(ax-196)<70||Math.abs(ax-(W-196))<70)continue;
+      ctx.fillStyle="rgba(4,5,10,.9)";
+      ctx.beginPath();
+      ctx.moveTo(ax-24,wallBot);ctx.lineTo(ax-24,wallY+34);
+      ctx.arc(ax,wallY+34,24,Math.PI,0);
+      ctx.lineTo(ax+24,wallBot);ctx.closePath();ctx.fill();
+      ctx.strokeStyle="rgba(255,255,255,.08)";ctx.lineWidth=2;ctx.stroke();
+    }
+    const wg=ctx.createLinearGradient(left,0,right,0);
+    wg.addColorStop(0,`rgba(${theme().glow},.11)`);
+    wg.addColorStop(.6,"rgba(0,0,0,0)");
+    wg.addColorStop(1,"rgba(2,3,10,.4)");
+    ctx.fillStyle=wg;ctx.fillRect(left,wallY,right-left,wallBot-wallY);
+    ctx.restore();
+    stoneBlock(left+10,wallY-9,right-left-20,13,theme().stones[0]);
+
+    // brány, z ktorých bojovníci vstupujú
+    drawGate(196,wallBot+4,104,128);
+    drawGate(W-196,wallBot+4,104,128);
+    // bannery (vlajú – dynamická vrstva)
+    if(layer==="dynamic"){
+      drawBanner(356,wallY+2,62,118,now,1.3,"");
+      drawBanner(W-356,wallY+2,62,118,now,4.1,"");
+      drawBanner(cx,wallY-2,92,142,now,2.6,"N1GHT");
+    }
+
+    /* --- piesková podlaha --- */
+    const sg=ctx.createRadialGradient(cx-rx*.3,cy-ry*.55,60,cx,cy,rx*1.05);
+    const sd=theme().sand;
+    sg.addColorStop(0,sd[0]);sg.addColorStop(.5,sd[1]);
+    sg.addColorStop(.85,sd[2]);sg.addColorStop(1,sd[3]);
+    ctx.fillStyle=sg;
+    ctx.beginPath();ctx.ellipse(cx,cy,rx,ry,0,0,6.29);ctx.fill();
+    ctx.save();
+    ctx.beginPath();ctx.ellipse(cx,cy,rx,ry,0,0,6.29);ctx.clip();
+    // stopy po bojoch – tmavé šmuhy
+    SCUFFS.forEach(p=>{
+      ctx.save();ctx.translate(cx+p.x*rx,cy+p.y*ry);ctx.rotate(p.rot);
+      ctx.fillStyle=theme().scuff;
+      ctx.beginPath();ctx.ellipse(0,0,p.w,p.w*.2,0,0,6.29);ctx.fill();
+      ctx.restore();
+    });
+    // hrabľami upravené kruhy
+    for(let k=1;k<=7;k++){
+      ctx.strokeStyle=k%2?theme().ringA:theme().ringB;
+      ctx.lineWidth=3;
+      ctx.beginPath();ctx.ellipse(cx,cy,rx*k/7.6,ry*k/7.6,0,0,6.29);
+      ctx.stroke();
+    }
+    // zrnká piesku
+    SAND.forEach(p=>{
+      ctx.fillStyle=p.c;
+      ctx.fillRect(cx+p.x*rx,cy+p.y*ry,p.s*2.4,p.s*1.7);
+    });
+    // vyrytý stredový znak – skrížené meče + N1GHT
+    ctx.strokeStyle=theme().emblem;ctx.lineWidth=3.4;ctx.lineCap="round";
+    ctx.beginPath();ctx.ellipse(cx,cy,104,46,0,0,6.29);ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(cx-52,cy-20);ctx.lineTo(cx+52,cy+20);
+    ctx.moveTo(cx+52,cy-20);ctx.lineTo(cx-52,cy+20);ctx.stroke();
+    ctx.font="900 30px Georgia,serif";ctx.textAlign="center";
+    ctx.fillStyle=theme().emblem;
+    ctx.fillText("N1GHT",cx,cy+11);
+    // tieň múru na piesku vzadu + teplé svetlo zľava
+    const sh=ctx.createLinearGradient(0,sandTop,0,sandTop+ry*.9);
+    sh.addColorStop(0,"rgba(0,0,0,.52)");sh.addColorStop(1,"rgba(0,0,0,0)");
+    ctx.fillStyle=sh;ctx.fillRect(cx-rx,sandTop,rx*2,ry*.9);
+    const warm=ctx.createLinearGradient(cx-rx,0,cx+rx,0);
+    warm.addColorStop(0,`rgba(${theme().glow},.13)`);
+    warm.addColorStop(.55,`rgba(${theme().glow},0)`);
+    warm.addColorStop(1,"rgba(4,5,16,.3)");
+    ctx.fillStyle=warm;ctx.fillRect(cx-rx,cy-ry,rx*2,ry*2);
+    ctx.restore();
+  }
+
+  /* --- kamenný okraj arény (segmenty blokov) --- */
+  ctx.lineCap="butt";
+  for(let i=0;i<44;i++){
+    const a1=i/44*6.283,a2=(i+1)/44*6.283;
+    const front=Math.sin((a1+a2)/2)>0;
+    const st=theme().stones;
+    ctx.strokeStyle=i%2?(front?st[3]:st[1]):(front?st[0]:st[2]);
+    ctx.lineWidth=front?17:13;
+    ctx.beginPath();ctx.ellipse(cx,cy,rx+4,ry+4,0,a1+.012,a2-.012);
+    ctx.stroke();
+  }
+  ctx.strokeStyle=theme().rim;ctx.lineWidth=2.4;
+  ctx.beginPath();ctx.ellipse(cx,cy,rx-6,ry-6,0,Math.PI*1.05,Math.PI*1.72);
+  ctx.stroke();   // západ slnka na hrane
+  ctx.strokeStyle="rgba(3,4,9,.7)";ctx.lineWidth=2.6;
+  ctx.beginPath();ctx.ellipse(cx,cy,rx-9,ry-9,0,0,6.29);ctx.stroke();
+
+  if(BG!=="none"){
+    /* predný múr pod arénou */
+    const frontH=clamp(H-92-(cy+ry),0,30);
+    if(frontH>7){
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx,cy,rx+13,ry+13,0,.12*Math.PI,.88*Math.PI);
+      ctx.lineTo(cx-rx*.94,cy+ry+13+frontH);
+      ctx.lineTo(cx+rx*.94,cy+ry+13+frontH);
+      ctx.closePath();ctx.clip();
+      const tones=theme().stones;
+      let row=0;
+      for(let y=cy+ry-6;y<cy+ry+frontH+16;y+=24,row++){
+        const off=row%2?44:0;
+        for(let x=cx-rx-10+off;x<cx+rx;x+=88)
+          stoneBlock(x,y,88,24,tones[(row+Math.round(x/88))%3]);
+      }
+      const fg=ctx.createLinearGradient(0,cy+ry-8,0,cy+ry+frontH+16);
+      fg.addColorStop(0,"rgba(0,0,0,0)");fg.addColorStop(1,"rgba(2,3,8,.62)");
+      ctx.fillStyle=fg;ctx.fillRect(cx-rx,cy+ry-8,rx*2,frontH+26);
+      ctx.restore();
+    }
+    /* stĺpy po stranách + pochodne */
+    const colTop=Math.max(118,wallTop+6),colBot=Math.min(H-108,cy+ry+6);
+    drawColumn(74,colTop,colBot,44);
+    drawColumn(W-74,colTop,colBot,44);
+    if(layer!=="dynamic")return;
+    drawTorch(74,colTop-16,1.05,now,1.7);
+    drawTorch(W-74,colTop-16,1.05,now,4.4);
+    drawTorch(196,wallTop+52,.8,now,2.9);
+    drawTorch(W-196,wallTop+52,.8,now,5.6);
+    /* prach vo vzduchu v súmračnom svetle */
+    ctx.save();
+    MOTES.forEach(e=>{
+      const y=H-((e.y+now*e.v)%H),x=e.x+Math.sin(now*.7+e.ph)*18;
+      ctx.globalAlpha=globalAlpha*(.1+.22*Math.abs(Math.sin(now+e.ph)));
+      ctx.fillStyle=theme().mote;
+      ctx.beginPath();ctx.arc(x,y,e.s,0,6.29);ctx.fill();
+    });
+    ctx.restore();ctx.globalAlpha=globalAlpha;
+  }
+}
+/* Statická časť arény sa kreslí raz do offscreen plátna (výkon v OBS),
+   dynamicky sa dokresľujú len diváci, bannery, pochodne a prach. */
+
+/* Dynamická vrstva arény: západ slnka počas boja, noc s mesiacom,
+   sneh a cencúle, lávové pukliny a uhlíky. Kreslí sa nad statickou
+   arénou, ale pod bojovníkmi. */
+function drawArenaTheme(now){
+  const cx=bounds.cx,cy=bounds.cy-8,rx=bounds.rx+52,ry=bounds.ry+58;
+  const prog=battleProgress;
+  ctx.save();
+  /* mimo arény priehľadno: efekty len v rámci arény (bg=full = celá scéna) */
+  if(BG!=="full"){ctx.beginPath();ctx.rect(44,78,W-88,H-150);ctx.clip();}
+  if(arenaName==="gladiator"){
+    if(BG==="full"){           // slnko zapadá počas boja
+      const sunY=150+prog*215,sunX=210+prog*60;
+      const sun=ctx.createRadialGradient(sunX,sunY,8,sunX,sunY,250);
+      sun.addColorStop(0,"rgba(255,205,140,.95)");
+      sun.addColorStop(.18,"rgba(255,145,70,.55)");
+      sun.addColorStop(1,"rgba(255,120,50,0)");
+      ctx.fillStyle=sun;ctx.fillRect(0,0,W,520);
+      ctx.fillStyle=prog>.75?"#ff9a5c":"#ffd9a0";
+      ctx.beginPath();ctx.arc(sunX,sunY,34,0,6.29);ctx.fill();
+    }
+    /* teplé súmračné svetlo silnie ku koncu, pochodne preberajú scénu */
+    const warm=ctx.createLinearGradient(0,0,W,H);
+    warm.addColorStop(0,`rgba(255,140,60,${.05+prog*.17})`);
+    warm.addColorStop(.6,"rgba(120,50,30,0)");
+    warm.addColorStop(1,`rgba(24,12,30,${.04+prog*.2})`);
+    ctx.fillStyle=warm;ctx.fillRect(0,0,W,H);
+  }else if(arenaName==="night"){
+    if(BG==="full"){
+      STARS.forEach(st=>{
+        ctx.globalAlpha=globalAlpha*(.35+.6*Math.abs(Math.sin(now*1.4+st.ph)));
+        ctx.fillStyle="#dbeafe";
+        ctx.beginPath();ctx.arc(st.x,st.y,st.s,0,6.29);ctx.fill();
+      });
+      ctx.globalAlpha=globalAlpha;
+      const moon=ctx.createRadialGradient(1065,118,10,1065,118,150);
+      moon.addColorStop(0,"rgba(220,232,255,.8)");
+      moon.addColorStop(.3,"rgba(160,185,240,.28)");
+      moon.addColorStop(1,"rgba(160,185,240,0)");
+      ctx.fillStyle=moon;ctx.fillRect(880,0,400,300);
+      /* kosák mesiaca ako v návrhu */
+      ctx.fillStyle="#e8eefc";
+      ctx.beginPath();ctx.arc(1065,118,33,0,6.29);ctx.fill();
+      ctx.fillStyle="#0a1226";
+      ctx.beginPath();ctx.arc(1046,106,29,0,6.29);ctx.fill();
+    }
+    const dark=ctx.createLinearGradient(0,0,0,H);
+    dark.addColorStop(0,`rgba(8,12,38,${.2+prog*.14})`);
+    dark.addColorStop(1,`rgba(4,6,20,${.12+prog*.12})`);
+    ctx.fillStyle=dark;ctx.fillRect(0,0,W,H);
+    /* svätojánske mušky */
+    for(let i=0;i<26;i++){
+      const r=rng(61000+i*37);
+      const x=(r()*W+Math.sin(now*.5+i*2.1)*36+W)%W;
+      const y=210+r()*380+Math.cos(now*.7+i*1.7)*22;
+      ctx.globalAlpha=globalAlpha*(.25+.65*Math.abs(Math.sin(now*1.8+i)));
+      ctx.fillStyle="#fef08a";
+      ctx.beginPath();ctx.arc(x,y,1.9,0,6.29);ctx.fill();
+    }
+    ctx.globalAlpha=globalAlpha;
+    /* hmla nad podlahou */
+    for(let i=0;i<6;i++){
+      const fx=((i*260+now*(i%2?13:-9))%(W+320))-160;
+      const fy=cy+ry*.25+Math.sin(now*.4+i*1.9)*26+i*9;
+      ctx.globalAlpha=globalAlpha*(.05+.035*Math.sin(now*.6+i*2.2));
+      ctx.fillStyle="#a9c2e8";
+      ctx.beginPath();ctx.ellipse(fx,fy,190,26,0,0,6.29);ctx.fill();
+    }
+    ctx.globalAlpha=globalAlpha;
+  }else if(arenaName==="winter"){
+    if(BG==="full"){
+      const sun=ctx.createRadialGradient(1050,120,8,1050,120,210);
+      sun.addColorStop(0,"rgba(255,250,230,.9)");
+      sun.addColorStop(.25,"rgba(220,235,250,.4)");
+      sun.addColorStop(1,"rgba(220,235,250,0)");
+      ctx.fillStyle=sun;ctx.fillRect(760,0,520,360);
+      ctx.fillStyle="#fffbe8";
+      ctx.beginPath();ctx.arc(1050,120,28,0,6.29);ctx.fill();
+    }
+    const cold=ctx.createLinearGradient(0,0,0,H);
+    cold.addColorStop(0,"rgba(170,205,240,.13)");
+    cold.addColorStop(1,"rgba(90,130,180,.16)");
+    ctx.fillStyle=cold;ctx.fillRect(0,0,W,H);
+    /* cencúle na rímse a okraji arény */
+    ctx.fillStyle="rgba(225,242,255,.9)";
+    for(let i=0;i<46;i++){
+      const x=90+i*(W-180)/45,len=12+((i*37)%23);
+      ctx.beginPath();ctx.moveTo(x-3.4,104);ctx.lineTo(x+3.4,104);
+      ctx.lineTo(x,104+len);ctx.closePath();ctx.fill();
+    }
+    /* pukliny v ľade */
+    ctx.save();
+    ctx.beginPath();ctx.ellipse(cx,cy,rx,ry,0,0,6.29);ctx.clip();
+    ctx.strokeStyle="rgba(220,240,255,.34)";ctx.lineWidth=2;
+    CRACKS.forEach(pts=>{
+      ctx.beginPath();
+      pts.forEach(([px,py],k)=>{
+        const X=cx+px*rx,Y=cy+py*ry;
+        if(k===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);
+      });
+      ctx.stroke();
+    });
+    ctx.restore();
+    /* sneženie */
+    SNOW.forEach(fl=>{
+      const y=(fl.y+now*fl.v)%H;
+      const x=fl.x+Math.sin(now*1.1+fl.ph)*22;
+      ctx.globalAlpha=globalAlpha*.85;
+      ctx.fillStyle="#ffffff";
+      ctx.beginPath();ctx.arc(x,y,fl.s,0,6.29);ctx.fill();
+    });
+    ctx.globalAlpha=globalAlpha;
+  }else if(arenaName==="lava"){
+    if(BG==="full"){
+      const glow=ctx.createRadialGradient(W/2,330,40,W/2,330,560);
+      glow.addColorStop(0,`rgba(255,90,30,${.26+Math.sin(now*1.6)*.05})`);
+      glow.addColorStop(1,"rgba(255,90,30,0)");
+      ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+    }
+    const dark=ctx.createLinearGradient(0,0,0,H);
+    dark.addColorStop(0,`rgba(30,6,6,${.16+prog*.1})`);
+    dark.addColorStop(1,"rgba(16,4,2,.3)");
+    ctx.fillStyle=dark;ctx.fillRect(0,0,W,H);
+    /* žeravé pukliny v podlahe */
+    ctx.save();
+    ctx.beginPath();ctx.ellipse(cx,cy,rx,ry,0,0,6.29);ctx.clip();
+    CRACKS.forEach((pts,i)=>{
+      const pulse=.55+.45*Math.sin(now*2.2+i*1.7);
+      ctx.strokeStyle=`rgba(255,${90+Math.round(70*pulse)},26,${.5+.4*pulse})`;
+      ctx.lineWidth=3.2;ctx.lineCap="round";
+      ctx.shadowColor="#ff6a1a";ctx.shadowBlur=13*pulse;
+      ctx.beginPath();
+      pts.forEach(([px,py],k)=>{
+        const X=cx+px*rx,Y=cy+py*ry;
+        if(k===0)ctx.moveTo(X,Y);else ctx.lineTo(X,Y);
+      });
+      ctx.stroke();
+    });
+    ctx.shadowBlur=0;
+    LAVA_POOLS.forEach(pl=>{
+      const X=cx+pl.x*rx,Y=cy+pl.y*ry;
+      const pulse=.8+.2*Math.sin(now*2.6+pl.ph);
+      const g=ctx.createRadialGradient(X,Y,2,X,Y,pl.w*pulse);
+      g.addColorStop(0,"rgba(255,205,110,.95)");
+      g.addColorStop(.45,"rgba(255,110,30,.85)");
+      g.addColorStop(1,"rgba(180,40,10,0)");
+      ctx.fillStyle=g;
+      ctx.beginPath();ctx.ellipse(X,Y,pl.w*pulse,pl.w*.34*pulse,0,0,6.29);
+      ctx.fill();
+    });
+    ctx.restore();
+    /* dym nad lávou */
+    for(let i=0;i<5;i++){
+      const sx2=cx+Math.sin(i*2.4)*rx*.62+Math.sin(now*.5+i)*18;
+      const sy2=cy+ry*.35-((now*16+i*47)%120);
+      ctx.globalAlpha=globalAlpha*.10;
+      ctx.fillStyle="#140a08";
+      ctx.beginPath();ctx.ellipse(sx2,sy2,90,20,0,0,6.29);ctx.fill();
+    }
+    ctx.globalAlpha=globalAlpha;
+    /* stúpajúce uhlíky */
+    EMBERS.forEach(e=>{
+      const y=H-((e.y+now*e.v*1.7)%H);
+      const x=e.x+Math.sin(now*1.3+e.ph)*26;
+      ctx.globalAlpha=globalAlpha*(.3+.6*Math.abs(Math.sin(now*2.4+e.ph)));
+      ctx.fillStyle="#ffb37a";
+      ctx.beginPath();ctx.arc(x,y,e.s,0,6.29);ctx.fill();
+    });
+    ctx.globalAlpha=globalAlpha;
+  }
+  ctx.restore();ctx.globalAlpha=globalAlpha;
+}
+
+let arenaCache=null,arenaCacheKey="";
+function drawArena(now){
+  const key=BG+"|"+arenaName+"|"+bounds.cx+","+bounds.cy+","+bounds.rx+","+bounds.ry;
+  if(arenaCacheKey!==key){
+    arenaCacheKey=key;arenaCache=null;
+    try{
+      const off=document.createElement("canvas");
+      off.width=W*2;off.height=H*2;
+      const mainCtx=ctx;ctx=off.getContext("2d");
+      ctx.scale(2,2);ctx.globalAlpha=1;
+      drawArenaLayer(now,"static");
+      ctx=mainCtx;arenaCache=off;
+    }catch(e){arenaCache=null;}
+  }
+  if(arenaCache)ctx.drawImage(arenaCache,0,0,W,H);
+  else drawArenaLayer(now,"static");
+  drawArenaLayer(now,"dynamic");
+  drawArenaTheme(now);
+}
+
+/* Bojovníci v štýle kvalitnej 2D hry: proporcie bližšie človeku,
+   kĺbové ruky a nohy, tieňované brnenie, plynulý beh/útok/zásah/pád,
+   zbrane jasne viditeľné. Menovky malé a celé nad hlavou. */
+function limb(x1,y1,x2,y2,w,col){
+  ctx.strokeStyle=col;ctx.lineWidth=w;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+}
+function armorGrad(s,gold,flash,base){
+  const g=ctx.createLinearGradient(-s*.4,-s*1.55,s*.45,-s*.8);
+  if(flash){g.addColorStop(0,"#ffffff");g.addColorStop(1,"#d7dae0");}
+  else if(gold){g.addColorStop(0,"#f6c453");g.addColorStop(.45,"#c98a1e");
+    g.addColorStop(1,"#8a5a10");}
+  else{g.addColorStop(0,shade(base,58));g.addColorStop(.45,base);
+    g.addColorStop(1,shade(base,-62));}
+  return g;
+}
+function drawWeapon(f,s,hx,hy,ang,flash){
+  const gold=f.gold;
+  const steel=flash?"#fff":"#d9dee7",steelD=flash?"#eee":"#8d95a5";
+  const wood=flash?"#fff":"#7c4a21";
+  ctx.save();ctx.translate(hx,hy);ctx.rotate(ang);ctx.scale(1.14,1.14);ctx.lineCap="round";
+  const blade=(len,w)=>{
+    const g=ctx.createLinearGradient(0,-w,0,w);
+    g.addColorStop(0,"#f4f7fb");g.addColorStop(.5,steel);g.addColorStop(1,steelD);
+    ctx.fillStyle=g;ctx.beginPath();
+    ctx.moveTo(s*.08,-w);ctx.lineTo(len,-w*.34);ctx.lineTo(len+s*.16,0);
+    ctx.lineTo(len,w*.34);ctx.lineTo(s*.08,w);ctx.closePath();ctx.fill();
+    ctx.strokeStyle="rgba(30,34,44,.55)";ctx.lineWidth=1.6;ctx.stroke();
+    ctx.strokeStyle="rgba(90,100,118,.8)";ctx.lineWidth=1.6;
+    ctx.beginPath();ctx.moveTo(s*.14,0);ctx.lineTo(len,0);ctx.stroke();
+  };
+  const grip=(len)=>{
+    ctx.strokeStyle=flash?"#fff":"#3d2812";ctx.lineWidth=s*.11;
+    ctx.beginPath();ctx.moveTo(-len,0);ctx.lineTo(s*.1,0);ctx.stroke();
+    ctx.fillStyle=gold?"#f6c453":"#c9a24d";
+    ctx.beginPath();ctx.arc(-len-s*.04,0,s*.09,0,6.29);ctx.fill();
+  };
+  const guard=(w)=>{
+    ctx.strokeStyle=gold?"#f6c453":"#a8842f";ctx.lineWidth=s*.1;
+    ctx.beginPath();ctx.moveTo(s*.1,-w);ctx.lineTo(s*.1,w);ctx.stroke();
+  };
+  if(f.cls==="knight"){grip(s*.24);guard(s*.24);blade(s*1.02,s*.1);}
+  else if(f.cls==="ninja"){
+    grip(s*.3);guard(s*.13);
+    const kg=ctx.createLinearGradient(0,-s*.1,0,s*.1);
+    kg.addColorStop(0,"#f4f7fb");kg.addColorStop(1,"#8d95a5");
+    ctx.fillStyle=flash?"#fff":kg;ctx.beginPath();
+    ctx.moveTo(s*.1,-s*.07);
+    ctx.quadraticCurveTo(s*.75,-s*.3,s*1.3,-s*.16);
+    ctx.quadraticCurveTo(s*.78,-s*.08,s*.1,s*.07);
+    ctx.closePath();ctx.fill();
+    ctx.strokeStyle="rgba(30,34,44,.55)";ctx.lineWidth=1.6;ctx.stroke();
+  }
+  else if(f.cls==="pirate"){
+    grip(s*.22);guard(s*.2);
+    ctx.strokeStyle=steel;ctx.lineWidth=s*.13;
+    ctx.beginPath();ctx.moveTo(s*.1,0);
+    ctx.quadraticCurveTo(s*.75,-s*.3,s*1.12,-s*.08);ctx.stroke();
+    ctx.strokeStyle=steelD;ctx.lineWidth=s*.05;
+    ctx.beginPath();ctx.moveTo(s*.1,s*.05);
+    ctx.quadraticCurveTo(s*.72,-s*.2,s*1.1,-s*.02);ctx.stroke();
+  }else if(f.cls==="viking"){
+    ctx.strokeStyle=wood;ctx.lineWidth=s*.11;
+    ctx.beginPath();ctx.moveTo(-s*.42,0);ctx.lineTo(s*.72,0);ctx.stroke();
+    const g=ctx.createLinearGradient(0,-s*.5,0,s*.5);
+    g.addColorStop(0,"#eef2f8");g.addColorStop(1,"#98a2b3");
+    ctx.fillStyle=flash?"#fff":g;ctx.beginPath();
+    ctx.moveTo(s*.58,-s*.14);
+    ctx.quadraticCurveTo(s*1.18,-s*.52,s*1.2,s*.02);
+    ctx.quadraticCurveTo(s*1.16,s*.5,s*.58,s*.2);
+    ctx.quadraticCurveTo(s*.82,0,s*.58,-s*.14);ctx.closePath();ctx.fill();
+    ctx.strokeStyle="rgba(30,34,44,.5)";ctx.lineWidth=1.8;ctx.stroke();
+  }else if(f.cls==="mage"){
+    ctx.strokeStyle=wood;ctx.lineWidth=s*.1;
+    ctx.beginPath();ctx.moveTo(-s*.62,0);ctx.lineTo(s*.86,0);ctx.stroke();
+    ctx.strokeStyle=gold?"#f6c453":"#a8842f";ctx.lineWidth=s*.07;
+    ctx.beginPath();ctx.arc(s*.98,0,s*.2,0,6.29);ctx.stroke();
+    const orb=ctx.createRadialGradient(s*.92,-s*.08,1,s*.98,0,s*.2);
+    orb.addColorStop(0,"#f3e8ff");orb.addColorStop(.5,"#c084fc");
+    orb.addColorStop(1,"#7e22ce");
+    ctx.fillStyle=orb;ctx.shadowColor="#c084fc";ctx.shadowBlur=16;
+    ctx.beginPath();ctx.arc(s*.98,0,s*.16,0,6.29);ctx.fill();ctx.shadowBlur=0;
+  }else if(f.cls==="archer"){
+    ctx.strokeStyle=wood;ctx.lineWidth=s*.09;
+    ctx.beginPath();ctx.arc(0,0,s*.78,-1.25,1.25);ctx.stroke();
+    const bx=Math.cos(1.25)*s*.78,by=Math.sin(1.25)*s*.78;
+    ctx.strokeStyle="rgba(240,240,240,.9)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(bx,-by);ctx.lineTo(-s*.16,0);
+    ctx.lineTo(bx,by);ctx.stroke();
+    ctx.strokeStyle="#e8dcc4";ctx.lineWidth=s*.055;
+    ctx.beginPath();ctx.moveTo(-s*.16,0);ctx.lineTo(s*.8,0);ctx.stroke();
+    ctx.fillStyle=steel;ctx.beginPath();
+    ctx.moveTo(s*.8,-s*.09);ctx.lineTo(s*1.0,0);ctx.lineTo(s*.8,s*.09);
+    ctx.closePath();ctx.fill();
+  }else if(f.cls==="robot"){
+    ctx.fillStyle=flash?"#fff":(gold?"#c98a1e":"#4b5563");
+    rr(-s*.1,-s*.17,s*.78,s*.34,s*.1);ctx.fill();
+    ctx.strokeStyle="#23272f";ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle="#22d3ee";ctx.shadowColor="#22d3ee";ctx.shadowBlur=12;
+    rr(s*.5,-s*.07,s*.3,s*.14,s*.06);ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle="#1f2937";rr(s*.66,-s*.2,s*.16,s*.4,s*.05);ctx.fill();
+  }else{ // ghost – kosa
+    ctx.strokeStyle=wood;ctx.lineWidth=s*.09;
+    ctx.beginPath();ctx.moveTo(-s*.78,0);ctx.lineTo(s*.78,0);ctx.stroke();
+    const g=ctx.createLinearGradient(s*.7,-s*.6,s*1.3,s*.2);
+    g.addColorStop(0,"#f4f7fb");g.addColorStop(1,"#98a2b3");
+    ctx.fillStyle=flash?"#fff":g;ctx.beginPath();
+    ctx.moveTo(s*.78,-s*.06);
+    ctx.quadraticCurveTo(s*1.42,-s*.5,s*1.34,s*.34);
+    ctx.quadraticCurveTo(s*1.08,-s*.22,s*.78,s*.1);
+    ctx.closePath();ctx.fill();
+    ctx.strokeStyle="rgba(30,34,44,.45)";ctx.lineWidth=1.6;ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawFighter(f,now){
+  const s=f.size;
+  const spawn=clamp(f.spawnT,0,1);
+  const fallAlpha=f.fallT>0?clamp(1-f.fallT*1.35,0,1):1;
+  if(spawn<=0||fallAlpha<=0)return;
+  const alpha=globalAlpha*spawn*fallAlpha;
+  const spd=Math.hypot(f.vx,f.vy);
+  const hurt=f.alive?clamp(1-f.hp/f.maxHp,0,1):0;
+  const limping=hurt>.62;
+  const runAmt=f.alive?clamp(spd/170,0,1)*(limping?.72:1):0;
+  /* krívanie: nerovnomerné poskakovanie, ťažké dýchanie pri únave */
+  const limpDip=limping?Math.max(0,Math.sin(f.anim||0))*s*.075*runAmt:0;
+  const bobY=f.alive?Math.abs(Math.sin(f.anim||0))*s*.07*runAmt+limpDip+
+    Math.sin(now*(2.2+hurt*2.6)+f.bob)*s*(.016+hurt*.02):0;
+  const shake=(f.hitT>0?Math.sin(now*85+f.bob)*4*(f.hitT/.3):0)+
+    (f.fearT>0?Math.sin(now*46+f.bob)*2.2:0);
+  ctx.save();
+  ctx.globalAlpha=alpha;
+  ctx.translate(f.x+shake,f.y);
+  ctx.scale(spawn,spawn);
+  if(f.fallT>0){ // vyradený padne na piesok a pomaly zmizne
+    const t=clamp(f.fallT,0,1),e=1-Math.pow(1-t,3);
+    ctx.rotate(f.face*e*1.5);
+    ctx.translate(0,e*s*.16);
+  }
+  /* dlhý súmračný tieň smerom od slnka (zľava) */
+  const shG=ctx.createRadialGradient(s*.22,2,2,s*.22,2,s*.95);
+  shG.addColorStop(0,"rgba(43,24,10,.5)");shG.addColorStop(1,"rgba(43,24,10,0)");
+  ctx.fillStyle=shG;
+  ctx.beginPath();ctx.ellipse(s*.24,s*.05,s*.95,s*.2,0,0,6.29);ctx.fill();
+
+  const gold=f.gold,flash=f.hitT>0;
+  const trim=gold?"#8a5a10":"#33302c";
+  const skin=f.cls==="robot"?"#aeb6c2":f.cls==="ghost"?"#eef1f4":"#eebd8f";
+  const skinD=f.cls==="robot"?"#7d8593":"#cf9a68";
+  ctx.translate(0,-bobY);
+  ctx.scale(f.face,1);
+  /* záklon pri zásahu, predklon pri behu a útoku */
+  const atkP=f.attackT>0?1-f.attackT/.38:0;
+  const atkEase=atkP>0?Math.sin(clamp(atkP,0,1)*Math.PI):0;
+  ctx.rotate(runAmt*.1+atkEase*.22-(f.hitT>0?.16*(f.hitT/.3):0)+
+    hurt*.08+(limping?Math.sin(f.anim||0)*.045*runAmt:0));
+  ctx.translate(atkEase*s*.34,0);   // výpad
+
+  const hipY=-s*.92,shY=-s*1.46;
+  const phase=f.anim||0;
+  /* --- plášť za chrbtom --- */
+  if(f.cls!=="ghost"&&f.cls!=="robot"){
+    const wave=Math.sin(now*5.4+f.bob)*s*.09-runAmt*s*.22;
+    const cg=ctx.createLinearGradient(0,shY,0,0);
+    cg.addColorStop(0,flash?"#fff":shade(f.color,-38));
+    cg.addColorStop(1,flash?"#eee":shade(f.color,-86));
+    ctx.fillStyle=cg;ctx.beginPath();
+    ctx.moveTo(-s*.3,shY+s*.06);
+    ctx.quadraticCurveTo(-s*.86+wave,-s*.72,-s*.8+wave,-s*.06);
+    if(hurt>.5){          // roztrhaný spodok plášťa
+      ctx.lineTo(-s*.66+wave,-s*.26);ctx.lineTo(-s*.56+wave,-s*.08);
+      ctx.lineTo(-s*.47+wave,-s*.3);ctx.lineTo(-s*.38,-s*.12);
+    }else ctx.quadraticCurveTo(-s*.52,-s*.2,-s*.34,-s*.1);
+    ctx.quadraticCurveTo(-s*.42,-s*.6,-s*.3,shY+s*.06);
+    ctx.closePath();ctx.fill();
+  }
+  /* --- nohy s kolenami --- */
+  const leg=(side,front)=>{
+    const ph=phase+(side>0?0:Math.PI);
+    const swing=Math.sin(ph)*runAmt;
+    const lift=Math.max(0,-Math.cos(ph))*runAmt;
+    const hipX=side*s*.17;
+    const footX=side*s*.2+swing*s*.52;
+    const footY=-lift*s*.3;
+    const kneeX=(hipX+footX)/2+s*.17*(0.4+runAmt*.6);
+    const kneeY=(hipY+footY)/2+lift*s*.06;
+    const pants=flash?"#fff":(front?shade(f.color,-52):shade(f.color,-78));
+    limb(hipX,hipY,kneeX,kneeY,s*.24,pants);                    // stehno
+    limb(kneeX,kneeY,footX,footY-s*.1,s*.19,
+      flash?"#fff":(gold?"#a8741a":shade(f.color,-34)));        // holenná chránič
+    ctx.fillStyle=flash?"#fff":(gold?"#e0a83a":"#9aa3b2");    // chránič kolena
+    ctx.beginPath();ctx.arc(kneeX,kneeY,s*.11,0,6.29);ctx.fill();
+    ctx.strokeStyle=trim;ctx.lineWidth=1.8;ctx.stroke();
+    ctx.fillStyle=flash?"#fff":"#2c1d12";                       // čižma
+    ctx.beginPath();
+    ctx.moveTo(footX-s*.15,footY-s*.14);ctx.lineTo(footX+s*.24,footY-s*.14);
+    ctx.quadraticCurveTo(footX+s*.34,footY-s*.05,footX+s*.3,footY);
+    ctx.lineTo(footX-s*.15,footY);ctx.closePath();ctx.fill();
+  };
+  leg(-1,false);
+  /* --- zadná ruka --- */
+  const armSwing=Math.sin(phase)*runAmt;
+  const bShX=-s*.36,bElX=-s*.56-armSwing*s*.3,bElY=shY+s*.42;
+  const bHaX=bElX+s*.16+armSwing*s*.34,bHaY=bElY+s*.34;
+  limb(bShX,shY+s*.08,bElX,bElY,s*.2,flash?"#fff":shade(f.color,-58));
+  limb(bElX,bElY,bHaX,bHaY,s*.16,flash?"#fff":skinD);
+  ctx.fillStyle=flash?"#fff":skinD;
+  ctx.beginPath();ctx.arc(bHaX,bHaY,s*.11,0,6.29);ctx.fill();
+  if(f.cls==="knight"){ // štít na zadnej ruke
+    const sg2=ctx.createLinearGradient(bHaX-s*.3,0,bHaX+s*.3,0);
+    sg2.addColorStop(0,gold?"#8a5a10":"#4b4238");
+    sg2.addColorStop(.5,gold?"#e0a83a":"#8d7c64");
+    sg2.addColorStop(1,gold?"#8a5a10":"#4b4238");
+    ctx.fillStyle=flash?"#fff":sg2;ctx.beginPath();
+    ctx.moveTo(bHaX-s*.34,shY+s*.16);ctx.lineTo(bHaX+s*.3,shY+s*.16);
+    ctx.lineTo(bHaX+s*.3,-s*.52);
+    ctx.quadraticCurveTo(bHaX,-s*.22,bHaX-s*.34,-s*.52);
+    ctx.closePath();ctx.fill();
+    ctx.strokeStyle=trim;ctx.lineWidth=3;ctx.stroke();
+    ctx.fillStyle=gold?"#f6c453":"#b4233a";
+    ctx.beginPath();ctx.arc(bHaX-s*.02,-s*.86,s*.13,0,6.29);ctx.fill();
+  }
+
+  if(f.cls==="archer"){ // tulec so šípmi na chrbte
+    ctx.save();ctx.translate(-s*.34,shY+s*.3);ctx.rotate(.5);
+    ctx.fillStyle=flash?"#fff":"#6b4423";
+    rr(-s*.13,-s*.3,s*.26,s*.66,s*.09);ctx.fill();
+    ctx.strokeStyle="#3d2812";ctx.lineWidth=2;ctx.stroke();
+    for(let i=-1;i<=1;i++){
+      ctx.strokeStyle="#e8dcc4";ctx.lineWidth=s*.04;
+      ctx.beginPath();ctx.moveTo(i*s*.08,-s*.28);
+      ctx.lineTo(i*s*.11,-s*.58);ctx.stroke();
+      ctx.fillStyle="#e11d48";ctx.beginPath();
+      ctx.moveTo(i*s*.11,-s*.66);ctx.lineTo(i*s*.11-s*.07,-s*.5);
+      ctx.lineTo(i*s*.11+s*.07,-s*.5);ctx.closePath();ctx.fill();
+    }
+    ctx.restore();
+  }
+  /* --- trup: zúžený pás, hrudný pancier, opasok, kožené pásy --- */
+  ctx.fillStyle=armorGrad(s,gold,flash,f.color);
+  ctx.beginPath();
+  ctx.moveTo(-s*.42,shY);
+  ctx.quadraticCurveTo(0,shY-s*.14,s*.42,shY);
+  ctx.quadraticCurveTo(s*.4,-s*1.14,s*.27,hipY+s*.06);
+  ctx.lineTo(-s*.27,hipY+s*.06);
+  ctx.quadraticCurveTo(-s*.4,-s*1.14,-s*.42,shY);
+  ctx.closePath();ctx.fill();
+  ctx.strokeStyle=trim;ctx.lineWidth=Math.max(1.8,s*.055);ctx.stroke();
+  // hrudné pláty a odlesk súmraku
+  ctx.strokeStyle=flash?"rgba(0,0,0,.15)":"rgba(20,12,6,.4)";
+  ctx.lineWidth=2;
+  ctx.beginPath();ctx.moveTo(0,shY+s*.04);ctx.lineTo(0,hipY);
+  ctx.moveTo(-s*.4,-s*1.24);ctx.quadraticCurveTo(0,-s*1.12,s*.4,-s*1.24);
+  ctx.moveTo(-s*.33,-s*1.05);ctx.quadraticCurveTo(0,-s*.95,s*.33,-s*1.05);
+  ctx.stroke();
+  ctx.fillStyle="rgba(255,214,170,.4)";
+  ctx.beginPath();
+  ctx.moveTo(-s*.38,shY+s*.04);ctx.quadraticCurveTo(-s*.1,shY-s*.06,s*.06,shY+s*.1);
+  ctx.quadraticCurveTo(-s*.16,-s*1.1,-s*.3,-s*1.0);
+  ctx.quadraticCurveTo(-s*.4,-s*1.22,-s*.38,shY+s*.04);ctx.fill();
+  if(hurt>.28&&!flash){   // škrabance a ryhy po zásahoch
+    ctx.strokeStyle="rgba(28,18,10,.75)";ctx.lineWidth=Math.max(1.6,s*.04);
+    ctx.lineCap="round";
+    const scratches=hurt>.7?5:hurt>.5?4:2;
+    for(let i=0;i<scratches;i++){
+      const sx=-s*.26+((i*37)%10)/10*s*.5,sy=-s*1.42+((i*53)%10)/10*s*.42;
+      ctx.beginPath();ctx.moveTo(sx,sy);
+      ctx.lineTo(sx+s*.16,sy+s*.13);ctx.stroke();
+      ctx.strokeStyle="rgba(240,244,250,.5)";ctx.lineWidth=1.1;
+      ctx.beginPath();ctx.moveTo(sx+1.6,sy+1.6);
+      ctx.lineTo(sx+s*.16+1.6,sy+s*.13+1.6);ctx.stroke();
+      ctx.strokeStyle="rgba(28,18,10,.75)";ctx.lineWidth=Math.max(1.6,s*.04);
+    }
+  }
+  if(gold){ // zlaté zdobenie hrude
+    ctx.strokeStyle="#ffe9a8";ctx.lineWidth=2.4;
+    ctx.beginPath();ctx.arc(0,-s*1.28,s*.14,0,6.29);ctx.stroke();
+  }
+  // opasok + kožené pásy (pteruges)
+  ctx.fillStyle=flash?"#fff":"#3d2812";
+  rr(-s*.31,hipY-s*.04,s*.62,s*.17,s*.05);ctx.fill();
+  ctx.fillStyle=gold?"#ffe9a8":"#c9a24d";
+  rr(-s*.1,hipY-s*.015,s*.2,s*.12,s*.04);ctx.fill();
+  if(f.cls!=="ghost"&&f.cls!=="robot"&&f.cls!=="mage"){
+    for(let i=-2;i<=2;i++){
+      const sway=Math.sin(now*6+f.bob+i)*s*.02-runAmt*s*.05;
+      ctx.fillStyle=flash?"#fff":(i%2?"#6b4423":"#7c5029");
+      ctx.beginPath();
+      const x=i*s*.14;
+      ctx.moveTo(x-s*.065,hipY+s*.1);ctx.lineTo(x+s*.065,hipY+s*.1);
+      ctx.lineTo(x+s*.05+sway,hipY+s*.42);ctx.lineTo(x-s*.05+sway,hipY+s*.42);
+      ctx.closePath();ctx.fill();
+      ctx.fillStyle=gold?"#f6c453":"#c9a24d";
+      ctx.beginPath();ctx.arc(x+sway,hipY+s*.38,s*.028,0,6.29);ctx.fill();
+    }
+  }
+  leg(1,true);
+  /* --- náplecníky --- */
+  [-1,1].forEach(side=>{
+    const px=side*s*.42,py=shY+s*.02;
+    const pg=ctx.createRadialGradient(px-s*.08,py-s*.1,2,px,py,s*.3);
+    pg.addColorStop(0,flash?"#fff":(gold?"#ffe9a8":shade(f.color,66)));
+    pg.addColorStop(1,flash?"#ddd":(gold?"#9a6a14":shade(f.color,-46)));
+    ctx.fillStyle=pg;
+    ctx.beginPath();ctx.arc(px,py,s*.26,Math.PI*.95,Math.PI*2.12);ctx.fill();
+    ctx.strokeStyle=trim;ctx.lineWidth=2.2;ctx.stroke();
+    ctx.beginPath();ctx.arc(px,py+s*.1,s*.23,Math.PI*.08,Math.PI*.92);
+    ctx.fill();ctx.stroke();          // druhý plát náplecníka
+    ctx.fillStyle=gold?"#ffe9a8":"#d8dde6";
+    ctx.beginPath();ctx.arc(px,py-s*.12,s*.035,0,6.29);ctx.fill();  // nit
+  });
+  if(hurt>.62&&!flash){   // prasknutý/odlomený predný náplecník
+    ctx.strokeStyle="rgba(24,14,8,.85)";ctx.lineWidth=2.2;ctx.lineCap="round";
+    ctx.beginPath();
+    ctx.moveTo(s*.3,shY-s*.2);ctx.lineTo(s*.44,shY-s*.06);
+    ctx.lineTo(s*.38,shY+s*.08);ctx.lineTo(s*.52,shY+s*.18);ctx.stroke();
+    ctx.fillStyle=theme().sand[1];
+    ctx.beginPath();ctx.moveTo(s*.56,shY-s*.16);ctx.lineTo(s*.68,shY+s*.02);
+    ctx.lineTo(s*.5,shY+s*.1);ctx.closePath();ctx.fill();
+  }
+  // nity a znak na hrudnom pancieri
+  ctx.fillStyle=gold?"#ffe9a8":"rgba(230,235,242,.85)";
+  [[-.3,-1.38],[.3,-1.38],[-.24,-1.02],[.24,-1.02]].forEach(([x,y])=>{
+    ctx.beginPath();ctx.arc(x*s,y*s,s*.032,0,6.29);ctx.fill();
+  });
+  ctx.save();ctx.translate(0,-s*1.2);ctx.rotate(Math.PI/4);
+  ctx.fillStyle=gold?"#ffe9a8":"#e8ecf2";
+  ctx.fillRect(-s*.07,-s*.07,s*.14,s*.14);ctx.restore();
+
+  /* --- hlava --- */
+  const headY=-s*1.78,headR=s*.285;
+  ctx.fillStyle=flash?"#fff":skinD;      // krk
+  rr(-s*.11,shY-s*.16,s*.22,s*.22,s*.06);ctx.fill();
+  const hg=ctx.createRadialGradient(-s*.1,headY-s*.12,2,0,headY,headR*1.25);
+  hg.addColorStop(0,flash?"#fff":shade(skin.startsWith("#")?skin:"#eebd8f",26));
+  hg.addColorStop(1,flash?"#eee":skinD);
+  ctx.fillStyle=hg;
+  ctx.beginPath();
+  ctx.ellipse(0,headY,headR*.92,headR*1.08,0,0,6.29);ctx.fill();
+  ctx.strokeStyle="rgba(60,36,18,.45)";ctx.lineWidth=1.8;ctx.stroke();
+  // tvár: oko, obočie, nos, ústa
+  if(f.cls!=="ninja"&&f.cls!=="knight"&&f.cls!=="robot"){
+    ctx.strokeStyle="#2c1c10";ctx.lineWidth=Math.max(1.6,s*.045);
+    ctx.lineCap="round";
+    ctx.beginPath();ctx.moveTo(s*.05,headY-s*.1);
+    ctx.lineTo(s*.19,headY-s*.12);ctx.stroke();                 // obočie
+    ctx.fillStyle="#1c120a";
+    ctx.beginPath();ctx.arc(s*.13,headY-s*.02,s*.04,0,6.29);ctx.fill();
+    ctx.strokeStyle="rgba(120,72,40,.8)";ctx.lineWidth=Math.max(1.4,s*.035);
+    ctx.beginPath();ctx.moveTo(s*.24,headY+s*.02);
+    ctx.lineTo(s*.2,headY+s*.12);ctx.stroke();                  // nos
+    ctx.beginPath();ctx.moveTo(s*.06,headY+s*.2);
+    ctx.lineTo(s*.2,headY+s*.19);ctx.stroke();                  // ústa
+  }
+  /* --- výbava hlavy podľa triedy --- */
+  ctx.lineCap="round";
+  if(f.cls==="knight"){
+    const mg=ctx.createLinearGradient(-s*.3,0,s*.3,0);
+    mg.addColorStop(0,gold?"#9a6a14":"#7d8593");
+    mg.addColorStop(.45,gold?"#f6c453":"#d9dee7");
+    mg.addColorStop(1,gold?"#8a5a10":"#6b7280");
+    ctx.fillStyle=flash?"#fff":mg;
+    ctx.beginPath();ctx.arc(0,headY-s*.04,headR*1.14,Math.PI,0);ctx.fill();
+    rr(-headR*1.14,headY-s*.1,headR*2.28,s*.34,s*.07);ctx.fill();
+    ctx.strokeStyle=trim;ctx.lineWidth=2;ctx.stroke();
+    ctx.fillStyle="#14100c";                                    // priezor
+    rr(-s*.2,headY-s*.02,s*.42,s*.075,s*.035);ctx.fill();
+    for(let i=0;i<3;i++)ctx.fillRect(s*.02+i*s*.09,headY+s*.13,s*.035,s*.1);
+    // chochol
+    ctx.strokeStyle=flash?"#fff":(gold?"#f6c453":"#b4233a");
+    ctx.lineWidth=s*.17;
+    ctx.beginPath();ctx.moveTo(s*.18,headY-s*.34);
+    ctx.quadraticCurveTo(-s*.3,headY-s*.62,-s*.58,headY-s*.3);ctx.stroke();
+  }else if(f.cls==="ninja"){
+    ctx.fillStyle=flash?"#fff":"#232733";
+    ctx.beginPath();ctx.ellipse(0,headY,headR*1.05,headR*1.14,0,0,6.29);
+    ctx.fill();
+    ctx.fillStyle=flash?"#fff":skin;
+    rr(-headR*.95,headY-s*.15,headR*1.9,s*.19,s*.08);ctx.fill();
+    ctx.fillStyle="#14100c";
+    ctx.beginPath();ctx.arc(s*.13,headY-s*.05,s*.04,0,6.29);ctx.fill();
+    ctx.beginPath();ctx.arc(-s*.13,headY-s*.05,s*.04,0,6.29);ctx.fill();
+    ctx.strokeStyle=flash?"#fff":f.color;ctx.lineWidth=s*.12;
+    ctx.beginPath();ctx.moveTo(-headR,headY-s*.2);
+    ctx.quadraticCurveTo(-s*.62,headY-s*.05,-s*.72,headY+s*.3);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(-headR,headY-s*.14);
+    ctx.quadraticCurveTo(-s*.55,headY+s*.16,-s*.5,headY+s*.48);ctx.stroke();
+  }else if(f.cls==="mage"){
+    ctx.fillStyle=flash?"#fff":"#e8e2d4";                       // brada
+    ctx.beginPath();
+    ctx.moveTo(-s*.2,headY+s*.08);ctx.lineTo(s*.22,headY+s*.08);
+    ctx.quadraticCurveTo(s*.16,headY+s*.62,0,headY+s*.72);
+    ctx.quadraticCurveTo(-s*.16,headY+s*.6,-s*.2,headY+s*.08);ctx.fill();
+    const hg2=ctx.createLinearGradient(-s*.4,0,s*.4,0);
+    hg2.addColorStop(0,gold?"#8a5a10":"#341463");
+    hg2.addColorStop(.5,gold?"#d9a441":"#5b21b6");
+    hg2.addColorStop(1,gold?"#8a5a10":"#2e1065");
+    ctx.fillStyle=flash?"#fff":hg2;
+    ctx.beginPath();
+    ctx.moveTo(-s*.34,headY-s*.16);
+    ctx.quadraticCurveTo(-s*.1,headY-s*.95,s*.34,headY-s*1.06);
+    ctx.quadraticCurveTo(s*.2,headY-s*.55,s*.36,headY-s*.16);
+    ctx.closePath();ctx.fill();
+    ctx.beginPath();ctx.ellipse(0,headY-s*.15,s*.5,s*.12,0,0,6.29);ctx.fill();
+    ctx.fillStyle="#f6c453";
+    ctx.beginPath();ctx.arc(s*.34,headY-s*1.04,s*.08,0,6.29);ctx.fill();
+  }else if(f.cls==="robot"){
+    const mg=ctx.createLinearGradient(-s*.3,0,s*.3,0);
+    mg.addColorStop(0,gold?"#9a6a14":"#6b7280");
+    mg.addColorStop(.5,gold?"#f6c453":"#c3cad4");
+    mg.addColorStop(1,gold?"#8a5a10":"#59616e");
+    ctx.fillStyle=flash?"#fff":mg;
+    rr(-s*.31,headY-s*.36,s*.62,s*.72,s*.13);ctx.fill();
+    ctx.strokeStyle=trim;ctx.lineWidth=2.2;ctx.stroke();
+    ctx.fillStyle="#10151c";rr(-s*.24,headY-s*.18,s*.48,s*.2,s*.08);ctx.fill();
+    ctx.fillStyle="#22d3ee";ctx.shadowColor="#22d3ee";ctx.shadowBlur=11;
+    rr(-s*.18,headY-s*.12,s*.13,s*.08,s*.04);ctx.fill();
+    rr(s*.06,headY-s*.12,s*.13,s*.08,s*.04);ctx.fill();ctx.shadowBlur=0;
+    ctx.strokeStyle="#59616e";ctx.lineWidth=s*.06;
+    ctx.beginPath();ctx.moveTo(0,headY-s*.36);ctx.lineTo(0,headY-s*.62);ctx.stroke();
+    ctx.fillStyle="#e11d48";
+    ctx.beginPath();ctx.arc(0,headY-s*.68,s*.08,0,6.29);ctx.fill();
+    ctx.strokeStyle="rgba(20,24,32,.6)";ctx.lineWidth=2;
+    for(let i=0;i<3;i++){
+      ctx.beginPath();ctx.moveTo(-s*.14+i*s*.14,headY+s*.14);
+      ctx.lineTo(-s*.14+i*s*.14,headY+s*.26);ctx.stroke();
+    }
+  }else if(f.cls==="archer"){
+    const hg2=ctx.createLinearGradient(-s*.35,0,s*.35,0);
+    hg2.addColorStop(0,gold?"#8a5a10":"#14532d");
+    hg2.addColorStop(.55,gold?"#d9a441":"#1d6b3c");
+    hg2.addColorStop(1,gold?"#8a5a10":"#0f3d22");
+    ctx.fillStyle=flash?"#fff":hg2;
+    ctx.beginPath();
+    ctx.moveTo(-headR*1.18,headY+s*.34);
+    ctx.quadraticCurveTo(-headR*1.25,headY-s*.5,0,headY-s*.58);
+    ctx.quadraticCurveTo(headR*1.2,headY-s*.5,headR*1.05,headY+s*.3);
+    ctx.quadraticCurveTo(s*.3,headY+s*.05,s*.24,headY-s*.34);
+    ctx.quadraticCurveTo(-s*.05,headY-s*.48,-s*.24,headY-s*.3);
+    ctx.quadraticCurveTo(-s*.34,headY+s*.05,-headR*1.18,headY+s*.34);
+    ctx.closePath();ctx.fill();
+    ctx.strokeStyle="rgba(20,12,6,.5)";ctx.lineWidth=2;ctx.stroke();
+  }else if(f.cls==="viking"){
+    ctx.fillStyle=flash?"#fff":"#a85b24";                       // brada
+    ctx.beginPath();
+    ctx.moveTo(-s*.24,headY+s*.02);ctx.lineTo(s*.26,headY+s*.02);
+    ctx.quadraticCurveTo(s*.2,headY+s*.55,0,headY+s*.62);
+    ctx.quadraticCurveTo(-s*.2,headY+s*.52,-s*.24,headY+s*.02);ctx.fill();
+    const mg=ctx.createLinearGradient(-s*.3,0,s*.3,0);
+    mg.addColorStop(0,gold?"#9a6a14":"#7d8593");
+    mg.addColorStop(.5,gold?"#f6c453":"#d9dee7");
+    mg.addColorStop(1,gold?"#8a5a10":"#6b7280");
+    ctx.fillStyle=flash?"#fff":mg;
+    ctx.beginPath();ctx.arc(0,headY-s*.06,headR*1.12,Math.PI,0);ctx.fill();
+    rr(-headR*1.12,headY-s*.13,headR*2.24,s*.15,s*.06);ctx.fill();
+    ctx.strokeStyle=trim;ctx.lineWidth=2;ctx.stroke();
+    ctx.strokeStyle=flash?"#fff":"#efe6d2";ctx.lineWidth=s*.14;
+    ctx.beginPath();ctx.moveTo(-s*.28,headY-s*.3);
+    ctx.quadraticCurveTo(-s*.72,headY-s*.42,-s*.74,headY-s*.78);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(s*.28,headY-s*.3);
+    ctx.quadraticCurveTo(s*.72,headY-s*.42,s*.74,headY-s*.78);ctx.stroke();
+  }else if(f.cls==="pirate"){
+    ctx.fillStyle=flash?"#fff":"#2c1d12";                       // brada
+    ctx.beginPath();
+    ctx.moveTo(-s*.22,headY+s*.1);ctx.lineTo(s*.24,headY+s*.1);
+    ctx.quadraticCurveTo(s*.18,headY+s*.5,0,headY+s*.54);
+    ctx.quadraticCurveTo(-s*.18,headY+s*.48,-s*.22,headY+s*.1);ctx.fill();
+    ctx.fillStyle=flash?"#fff":"#1d1a24";
+    ctx.beginPath();ctx.ellipse(0,headY-s*.3,s*.46,s*.15,-.06,0,6.29);ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-s*.34,headY-s*.3);
+    ctx.quadraticCurveTo(-s*.3,headY-s*.72,0,headY-s*.7);
+    ctx.quadraticCurveTo(s*.32,headY-s*.72,s*.36,headY-s*.3);
+    ctx.closePath();ctx.fill();
+    ctx.strokeStyle=gold?"#f6c453":"#c9a24d";ctx.lineWidth=2.4;ctx.stroke();
+    ctx.fillStyle="#f3ead8";ctx.font=`bold ${s*.3}px system-ui`;
+    ctx.textAlign="center";ctx.fillText("☠",0,headY-s*.36);
+    ctx.fillStyle="#14100c";                                    // páska cez oko
+    ctx.beginPath();ctx.arc(s*.13,headY-s*.02,s*.11,0,6.29);ctx.fill();
+    ctx.strokeStyle="#14100c";ctx.lineWidth=3;
+    ctx.beginPath();ctx.moveTo(-s*.26,headY-s*.3);
+    ctx.lineTo(s*.2,headY-s*.06);ctx.stroke();
+  }else{ // ghost
+    ctx.globalAlpha*=.9;
+    const gg=ctx.createLinearGradient(0,headY-s*.4,0,s*.1);
+    gg.addColorStop(0,flash?"#fff":(gold?"#fde68a":"#f4f6f8"));
+    gg.addColorStop(1,flash?"#eee":(gold?"#d9a441":"#c3cad4"));
+    ctx.fillStyle=gg;ctx.beginPath();
+    ctx.moveTo(-s*.42,-s*.5);
+    ctx.quadraticCurveTo(-s*.46,headY-s*.5,0,headY-s*.52);
+    ctx.quadraticCurveTo(s*.46,headY-s*.5,s*.42,-s*.5);
+    ctx.lineTo(s*.42,-s*.08);
+    for(let i=0;i<4;i++)
+      ctx.quadraticCurveTo(s*(.31-i*.21),-s*.3,s*(.21-i*.21),-s*.08);
+    ctx.closePath();ctx.fill();
+    ctx.fillStyle="#141a22";
+    ctx.beginPath();ctx.ellipse(s*.14,headY-s*.06,s*.055,s*.1,0,0,6.29);ctx.fill();
+    ctx.beginPath();ctx.ellipse(-s*.14,headY-s*.06,s*.055,s*.1,0,0,6.29);ctx.fill();
+    ctx.beginPath();ctx.ellipse(0,headY+s*.17,s*.075,s*.12,0,0,6.29);ctx.fill();
+  }
+
+  /* --- predná ruka + zbraň (švih pri útoku) --- */
+  const ranged=RANGED.includes(f.cls);
+  let handX,handY,weaponAng;
+  if(f.blockT>0){        // blok: zbraň/štít hore pred telom
+    weaponAng=-1.42;handX=s*.5;handY=shY+s*.3;
+  }else if(atkP>0){
+    // náprah dozadu, potom rýchly sek dopredu; kombá striedajú smer
+    const wind=clamp(atkP/.3,0,1),slash=clamp((atkP-.3)/.45,0,1);
+    const e=1-Math.pow(1-slash,3);
+    weaponAng=lerp(-.55,-2.15,wind*(1-slash))+e*3.1;
+    if(f.slashDir<0&&!ranged)weaponAng=-1.2-weaponAng;
+    if(ranged)weaponAng=lerp(-.25,.08,atkEase)-.1;
+    handX=s*.52+atkEase*s*.3;handY=shY+s*.34-atkEase*s*.34;
+  }else{
+    weaponAng=(ranged?-.18:-.62+Math.sin(now*2.4+f.bob)*.07)+hurt*.38;
+    handX=s*.56-armSwing*s*.16;
+    handY=shY+s*.52+Math.sin(now*2.2+f.bob)*s*.03+hurt*s*.12;
+  }
+  const elX=s*.58,elY=shY+s*.44-atkEase*s*.18;
+  limb(s*.38,shY+s*.1,elX,elY,s*.21,flash?"#fff":shade(f.color,-30));
+  limb(elX,elY,handX,handY,s*.17,flash?"#fff":skin);
+  // chránič predlaktia
+  limb(lerp(elX,handX,.25),lerp(elY,handY,.25),
+       lerp(elX,handX,.72),lerp(elY,handY,.72),s*.21,
+       flash?"#fff":(gold?"#c98a1e":shade(f.color,-14)));
+  drawWeapon(f,s,handX,handY,weaponAng,flash);
+  if(f.blockT>0){        // energetický oblúk bloku + štít vpredu
+    const ba=clamp(f.blockT/.42,0,1);
+    ctx.strokeStyle=`rgba(253,230,138,${.75*ba})`;
+    ctx.lineWidth=s*.09;ctx.lineCap="round";
+    ctx.shadowColor="#f59e0b";ctx.shadowBlur=12;
+    ctx.beginPath();ctx.arc(s*.18,-s*1.12,s*.78,-1.15,1.15);ctx.stroke();
+    ctx.shadowBlur=0;
+    if(f.cls==="knight"){
+      const sg3=ctx.createLinearGradient(s*.42,0,s*.86,0);
+      sg3.addColorStop(0,gold?"#8a5a10":"#4b4238");
+      sg3.addColorStop(.5,gold?"#e0a83a":"#8d7c64");
+      sg3.addColorStop(1,gold?"#8a5a10":"#4b4238");
+      ctx.fillStyle=flash?"#fff":sg3;ctx.beginPath();
+      ctx.moveTo(s*.46,shY+s*.1);ctx.lineTo(s*.84,shY+s*.1);
+      ctx.lineTo(s*.84,-s*.5);
+      ctx.quadraticCurveTo(s*.65,-s*.2,s*.46,-s*.5);
+      ctx.closePath();ctx.fill();
+      ctx.strokeStyle=trim;ctx.lineWidth=3;ctx.stroke();
+      ctx.fillStyle=gold?"#f6c453":"#b4233a";
+      ctx.beginPath();ctx.arc(s*.65,-s*.88,s*.12,0,6.29);ctx.fill();
+    }
+  }
+  ctx.strokeStyle=flash?"#fff":(gold?"#c98a1e":"#6b7280");  // manžeta rukavice
+  ctx.lineWidth=s*.2;ctx.lineCap="round";
+  ctx.beginPath();ctx.moveTo(lerp(elX,handX,.78),lerp(elY,handY,.78));
+  ctx.lineTo(handX,handY);ctx.stroke();
+  ctx.fillStyle=flash?"#fff":skin;
+  ctx.beginPath();ctx.arc(handX,handY,s*.105,0,6.29);ctx.fill();
+  ctx.strokeStyle="rgba(60,36,18,.5)";ctx.lineWidth=1.6;ctx.stroke();
+  // oblúk seknutia
+  if(atkP>.3&&atkP<.95&&!ranged){
+    const p=(atkP-.3)/.65;
+    ctx.strokeStyle=`rgba(255,244,220,${.85*(1-p)})`;
+    ctx.lineWidth=s*.16;ctx.lineCap="round";
+    ctx.beginPath();ctx.arc(handX,handY,s*1.05,
+      weaponAng-.9+p*1.5,weaponAng-.15+p*1.5);ctx.stroke();
+  }
+  ctx.restore();
+
+  /* menovka: malá, celá nad postavičkou vrátane prilby/klobúka,
+     aby meno aj zbraň zostali pekne viditeľné a nič sa neprekrývalo */
+  if(f.fallT<.5){
+    const name=(f.tier?"★".repeat(f.tier)+" ":"")+f.user;
+    let fs=clamp(s*.4,11,16);
+    ctx.font=`800 ${fs}px system-ui,Segoe UI,Arial`;
+    while(ctx.measureText(name).width>104&&fs>10){
+      fs-=.5;ctx.font=`800 ${fs}px system-ui,Segoe UI,Arial`;
+    }
+    const tw=ctx.measureText(name).width;
+    const bw=Math.max(tw+14,s*1.55),bh=fs+13;
+    const bx=clamp(f.x-bw/2,8,W-bw-8);
+    const by=Math.max(96,f.y-s*2.52-bh);
+    ctx.save();ctx.globalAlpha=alpha;
+    ctx.shadowColor="rgba(30,16,6,.6)";ctx.shadowBlur=7;ctx.shadowOffsetY=2;
+    const plateG=ctx.createLinearGradient(0,by,0,by+bh);
+    plateG.addColorStop(0,f.gold?"rgba(69,42,4,.94)":"rgba(43,32,24,.93)");
+    plateG.addColorStop(1,"rgba(18,12,8,.95)");
+    ctx.fillStyle=plateG;rr(bx,by,bw,bh,8);ctx.fill();
+    ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+    ctx.lineWidth=f.tier>=3?2.6:(f.gold?2:1.2);
+    ctx.strokeStyle=f.gold?"#f6c453":"rgba(233,195,106,.45)";
+    ctx.stroke();
+    ctx.fillStyle=f.color;
+    ctx.beginPath();ctx.arc(bx+9,by+fs*.72,3.4,0,6.29);ctx.fill();
+    ctx.fillStyle=f.gold?"#fde68a":"#fff7ea";ctx.textAlign="center";
+    ctx.fillText(name,bx+bw/2,by+fs+2);
+    const hpW=bw-12,hpX=bx+6,hpY=by+bh-8;
+    ctx.fillStyle="rgba(255,244,220,.18)";rr(hpX,hpY,hpW,5,2.5);ctx.fill();
+    const frac=clamp(f.hpDisp/f.maxHp,0,1);
+    const hpCol=frac>.5?"#4caf50":frac>.25?"#e8a13a":"#c62828";
+    if(frac>0){
+      const hpG=ctx.createLinearGradient(hpX,0,hpX+hpW*frac,0);
+      hpG.addColorStop(0,shade(hpCol,-35));hpG.addColorStop(1,hpCol);
+      ctx.fillStyle=hpG;rr(hpX,hpY,hpW*frac,5,2.5);ctx.fill();
+      ctx.fillStyle="rgba(255,255,255,.45)";
+      rr(hpX,hpY,hpW*frac,2,1);ctx.fill();
+    }
+    ctx.fillStyle="rgba(0,0,0,.5)";
+    for(let i=1;i<5;i++)ctx.fillRect(hpX+hpW*i/5-.5,hpY,1,5);
+    ctx.restore();
+  }
+}
+
+
+/* ------------------------------------------------ scéna */
+function outlined(text,x,y,fill,strokeW){
+  ctx.lineWidth=strokeW||7;ctx.strokeStyle="rgba(8,8,12,.9)";
+  ctx.lineJoin="round";ctx.strokeText(text,x,y);
+  ctx.fillStyle=fill;ctx.fillText(text,x,y);
+}
+/* ------------------------------------------------ kamera */
+function camZoom(){return cam.z*(1+camPunch*.13);}
+function worldToScreen(x,y){
+  const z=camZoom();
+  return {x:W/2+(x-cam.x)*z,y:H/2+(y-cam.y)*z};
+}
+function updateCamera(dt){
+  let tx=W/2,ty=H/2,tz=1;
+  if(phase==="fight"){
+    const left=alive();
+    if(clash&&clash.vic.alive){
+      tx=(clash.att.x+clash.vic.x)/2;
+      ty=(clash.att.y+clash.vic.y)/2-46;
+      tz=clash.isFinal?1.32:(left.length<=4?1.17:1.05);
+    }else if(left.length===2){
+      tx=(left[0].x+left[1].x)/2;ty=(left[0].y+left[1].y)/2-46;tz=1.24;
+    }
+  }else if(phase==="outro"){
+    const w=fighters.find(f=>f.winner);
+    if(w){tx=w.x;ty=w.y-64;tz=1.15;}
+  }
+  const k=1-Math.exp(-dt*2.7);
+  cam.z=lerp(cam.z,tz,k);
+  const mx=W/(2*cam.z),my=H/(2*cam.z);
+  tx=clamp(tx,mx,W-mx);ty=clamp(ty,my,H-my);
+  cam.x=lerp(cam.x,tx,k);cam.y=lerp(cam.y,ty,k);
+  camPunch*=Math.exp(-dt*3.4);
+  camRoll*=Math.exp(-dt*3.2);
+}
+
+/* ------------------------------------------------ projektily a efekty */
+function drawProjectiles(now){
+  projectiles.forEach(p=>{
+    if(p.t<0)return;
+    const t=clamp(p.t/p.dur,0,1);
+    const arc=p.kind==="arrow"?.16:p.kind==="fire"?.1:.05;
+    const x=lerp(p.x,p.tx,t),
+          y=lerp(p.y,p.ty,t)-Math.sin(t*Math.PI)*Math.hypot(p.tx-p.x,p.ty-p.y)*arc;
+    ctx.save();ctx.translate(x,y);
+    if(p.kind==="arrow"){
+      const ang=Math.atan2(p.ty-p.y,p.tx-p.x);
+      ctx.rotate(ang);
+      ctx.strokeStyle="#e8dcc4";ctx.lineWidth=3.4;ctx.lineCap="round";
+      ctx.beginPath();ctx.moveTo(-22,0);ctx.lineTo(14,0);ctx.stroke();
+      ctx.fillStyle="#d9dee7";ctx.beginPath();
+      ctx.moveTo(14,-5);ctx.lineTo(26,0);ctx.lineTo(14,5);ctx.closePath();ctx.fill();
+      ctx.fillStyle="#e11d48";ctx.beginPath();
+      ctx.moveTo(-22,0);ctx.lineTo(-32,-7);ctx.lineTo(-28,0);ctx.lineTo(-32,7);
+      ctx.closePath();ctx.fill();
+    }else if(p.kind==="shuriken"){
+      ctx.rotate(now*26);
+      ctx.fillStyle="#d9dee7";ctx.strokeStyle="#6b7280";ctx.lineWidth=1.6;
+      ctx.beginPath();
+      for(let i=0;i<4;i++){
+        ctx.rotate(Math.PI/2);
+        ctx.moveTo(0,0);ctx.lineTo(5,-6);ctx.lineTo(17,0);ctx.lineTo(5,6);
+        ctx.closePath();
+      }
+      ctx.fill();ctx.stroke();
+      ctx.fillStyle="#374151";ctx.beginPath();ctx.arc(0,0,3.4,0,6.29);ctx.fill();
+    }else if(p.kind==="fire"){
+      const fl=1+Math.sin(now*30+p.x)*.16;
+      const g=ctx.createRadialGradient(0,0,1,0,0,24*fl);
+      g.addColorStop(0,"rgba(255,240,200,.98)");
+      g.addColorStop(.35,"rgba(251,146,60,.95)");
+      g.addColorStop(.75,"rgba(220,60,20,.55)");
+      g.addColorStop(1,"rgba(220,60,20,0)");
+      ctx.fillStyle=g;ctx.shadowColor="#f97316";ctx.shadowBlur=22;
+      ctx.beginPath();ctx.arc(0,0,24*fl,0,6.29);ctx.fill();ctx.shadowBlur=0;
+    }else if(p.kind==="laser"){
+      ctx.strokeStyle="rgba(34,211,238,.9)";ctx.lineWidth=5;ctx.lineCap="round";
+      ctx.shadowColor="#22d3ee";ctx.shadowBlur=16;
+      ctx.beginPath();ctx.moveTo(p.x-x,p.y-y);ctx.lineTo(0,0);ctx.stroke();
+      ctx.strokeStyle="#ecfeff";ctx.lineWidth=2;
+      ctx.beginPath();ctx.moveTo(p.x-x,p.y-y);ctx.lineTo(0,0);ctx.stroke();
+      ctx.shadowBlur=0;
+    }else if(p.kind==="wail"){
+      for(let i=0;i<3;i++){
+        const r=8+((now*90+i*16)%44);
+        ctx.strokeStyle=`rgba(196,181,253,${.75-r/70})`;
+        ctx.lineWidth=3.4;
+        ctx.beginPath();ctx.arc(0,0,r,0,6.29);ctx.stroke();
+      }
+      ctx.fillStyle="#ede9fe";
+      ctx.beginPath();ctx.ellipse(0,0,8,11,0,0,6.29);ctx.fill();
+      ctx.fillStyle="#2e1065";
+      ctx.beginPath();ctx.arc(-3,-2,1.8,0,6.29);ctx.fill();
+      ctx.beginPath();ctx.arc(3,-2,1.8,0,6.29);ctx.fill();
+      ctx.beginPath();ctx.ellipse(0,4,2.6,3.6,0,0,6.29);ctx.fill();
+    }else{                       // bolt / generická žiariaca guľa
+      ctx.fillStyle=p.color;ctx.shadowColor=p.color;ctx.shadowBlur=18;
+      ctx.beginPath();ctx.arc(0,0,9,0,6.29);ctx.fill();ctx.shadowBlur=0;
+      ctx.strokeStyle=p.color;ctx.lineWidth=4;ctx.lineCap="round";
+      ctx.beginPath();ctx.moveTo(-(p.tx-p.x)*.09,-(p.ty-p.y)*.09);
+      ctx.lineTo(0,0);ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+function drawEffects(now){
+  effects.forEach(e=>{
+    const a=clamp(1-e.t/e.life,0,1);
+    ctx.save();ctx.globalAlpha=globalAlpha*a;
+    if(e.type==="bolt"){
+      ctx.lineJoin="round";ctx.lineCap="round";
+      ctx.strokeStyle="rgba(125,190,255,.55)";ctx.lineWidth=9;
+      ctx.shadowColor="#7dd3fc";ctx.shadowBlur=20;
+      ctx.beginPath();
+      e.pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+      ctx.stroke();
+      ctx.strokeStyle="#f0f9ff";ctx.lineWidth=3.4;
+      ctx.beginPath();
+      e.pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+      ctx.stroke();ctx.shadowBlur=0;
+    }else if(e.type==="beam"){
+      ctx.lineCap="round";
+      ctx.strokeStyle="rgba(34,211,238,.5)";ctx.lineWidth=10;
+      ctx.shadowColor="#22d3ee";ctx.shadowBlur=18;
+      ctx.beginPath();ctx.moveTo(e.x1,e.y1);ctx.lineTo(e.x2,e.y2);ctx.stroke();
+      ctx.strokeStyle="#ecfeff";ctx.lineWidth=3;
+      ctx.beginPath();ctx.moveTo(e.x1,e.y1);ctx.lineTo(e.x2,e.y2);ctx.stroke();
+      ctx.shadowBlur=0;
+    }else if(e.type==="rings"){
+      for(let i=0;i<4;i++){
+        const r=14+(e.t/e.life)*150+i*24;
+        ctx.strokeStyle="rgba(196,181,253,.65)";ctx.lineWidth=4;
+        ctx.beginPath();ctx.arc(e.x,e.y,r,0,6.29);ctx.stroke();
+      }
+    }else if(e.type==="flash"){
+      const g=ctx.createRadialGradient(e.x,e.y,2,e.x,e.y,120);
+      g.addColorStop(0,`rgba(${e.color},.85)`);
+      g.addColorStop(1,`rgba(${e.color},0)`);
+      ctx.fillStyle=g;
+      ctx.beginPath();ctx.arc(e.x,e.y,120,0,6.29);ctx.fill();
+    }else if(e.type==="explosion"){
+      const r=16+(e.t/e.life)*86;
+      const g=ctx.createRadialGradient(e.x,e.y,2,e.x,e.y,r);
+      g.addColorStop(0,"rgba(255,240,200,.95)");
+      g.addColorStop(.45,"rgba(251,146,60,.8)");
+      g.addColorStop(1,"rgba(220,60,20,0)");
+      ctx.fillStyle=g;
+      ctx.beginPath();ctx.arc(e.x,e.y,r,0,6.29);ctx.fill();
+    }
+    ctx.restore();
+  });
+  ctx.globalAlpha=globalAlpha;
+}
+function drawParticles(now){
+  particles.forEach(p=>{
+    ctx.globalAlpha=globalAlpha*clamp(1-p.t/p.life,0,1);
+    if(p.ring){
+      ctx.strokeStyle=p.color;ctx.lineWidth=4;
+      ctx.beginPath();ctx.arc(p.x,p.y,10+p.t*150,0,6.29);ctx.stroke();
+    }else if(p.spark){
+      ctx.strokeStyle=p.color;ctx.lineWidth=p.size;ctx.lineCap="round";
+      ctx.beginPath();ctx.moveTo(p.x,p.y);
+      ctx.lineTo(p.x-p.vx*.035,p.y-p.vy*.035);ctx.stroke();
+    }else if(p.streak){
+      ctx.strokeStyle=p.color;ctx.lineWidth=p.size;ctx.lineCap="round";
+      ctx.beginPath();ctx.moveTo(p.x,p.y);
+      ctx.lineTo(p.x-Math.cos(p.ang)*46,p.y-Math.sin(p.ang)*46);ctx.stroke();
+    }else if(p.foot){
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.ang);
+      ctx.fillStyle=p.color;
+      ctx.beginPath();ctx.ellipse(0,0,p.size*1.7,p.size,0,0,6.29);ctx.fill();
+      ctx.restore();
+    }else if(p.flower){
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot+p.t*3.4);
+      ctx.fillStyle=p.color;
+      for(let i=0;i<5;i++){
+        ctx.rotate(6.283/5);
+        ctx.beginPath();ctx.ellipse(p.size*.62,0,p.size*.66,p.size*.4,0,0,6.29);
+        ctx.fill();
+      }
+      ctx.fillStyle="#f6c453";
+      ctx.beginPath();ctx.arc(0,0,p.size*.34,0,6.29);ctx.fill();
+      ctx.restore();
+    }else if(p.petal){
+      ctx.fillStyle=p.color;
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot+p.t*2.2);
+      ctx.beginPath();ctx.ellipse(0,0,p.size,p.size*.55,0,0,6.29);ctx.fill();
+      ctx.restore();
+    }else if(p.whirl){           // prachový/snehový/žeravý vír
+      ctx.save();ctx.translate(p.x,p.y);
+      for(let i=0;i<7;i++){
+        const yy=-i*p.size*.34;
+        const rr2=p.size*(.32+i*.11);
+        const off=Math.sin(now*7+i*1.3)*p.size*.16;
+        ctx.globalAlpha=globalAlpha*clamp(1-p.t/p.life,0,1)*(.16+i*.02);
+        ctx.strokeStyle=p.color;ctx.lineWidth=5-i*.4;
+        ctx.beginPath();ctx.ellipse(off,yy,rr2,rr2*.3,0,
+          now*4+i,now*4+i+4.2);ctx.stroke();
+      }
+      ctx.restore();
+    }else if(p.dust){
+      ctx.fillStyle=p.color;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.size*(1+p.t*1.6),0,6.29);ctx.fill();
+    }else if(p.confetti){
+      ctx.fillStyle=p.color;
+      ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.rot+p.t*4);
+      ctx.fillRect(-p.size/2,-p.size/4,p.size,p.size/2);ctx.restore();
+    }else{
+      ctx.fillStyle=p.color;
+      ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,6.29);ctx.fill();
+    }
+  });
+  ctx.globalAlpha=globalAlpha;
+}
+
+/* Menovka: malá, celá nad postavičkou, s ikonkou platformy.
+   Kreslí sa na hlavný canvas (ostrá), nie do pixel sveta. */
+function drawNameplate(f,now){
+  if(f.fallT>=.5||f.spawnT<=0)return;
+  const pos=worldToScreen(f.x,f.y);
+  const s=f.size*camZoom();
+  const name=(f.tier?"★".repeat(f.tier)+" ":"")+f.user;
+  let fs=clamp(s*.4,11,16);
+  ctx.font=`800 ${fs}px system-ui,Segoe UI,Arial`;
+  while(ctx.measureText(name).width>96&&fs>10){
+    fs-=.5;ctx.font=`800 ${fs}px system-ui,Segoe UI,Arial`;
+  }
+  const tw=ctx.measureText(name).width;
+  const showHp=phase!=="signup";
+  const bw=Math.max(tw+38,s*1.55),bh=fs+(showHp?13:9);
+  const bx=clamp(pos.x-bw/2,8,W-bw-8);
+  const by=Math.max(92,pos.y-s*2.48-bh);
+  const alpha=globalAlpha*clamp(f.spawnT,0,1)*
+    (f.fallT>0?clamp(1-f.fallT*1.35,0,1):1);
+  ctx.save();ctx.globalAlpha=alpha;
+  ctx.shadowColor="rgba(30,16,6,.6)";ctx.shadowBlur=7;ctx.shadowOffsetY=2;
+  const plateG=ctx.createLinearGradient(0,by,0,by+bh);
+  plateG.addColorStop(0,f.gold?"rgba(69,42,4,.94)":"rgba(43,32,24,.93)");
+  plateG.addColorStop(1,"rgba(18,12,8,.95)");
+  ctx.fillStyle=plateG;rr(bx,by,bw,bh,8);ctx.fill();
+  ctx.shadowBlur=0;ctx.shadowOffsetY=0;
+  ctx.lineWidth=f.tier>=3?2.6:(f.gold?2:1.2);
+  ctx.strokeStyle=f.gold?"#f6c453":"rgba(233,195,106,.45)";
+  ctx.stroke();
+  drawPlatformIcon(f.platform,bx+5,by+(fs+4)/2-8,16);
+  ctx.fillStyle=f.gold?"#fde68a":"#fff7ea";ctx.textAlign="center";
+  ctx.fillText(name,bx+bw/2+9,by+fs+2);
+  if(showHp){
+    const hpW=bw-12,hpX=bx+6,hpY=by+bh-8;
+    ctx.fillStyle="rgba(255,244,220,.18)";rr(hpX,hpY,hpW,5,2.5);ctx.fill();
+    const frac=clamp(f.hpDisp/f.maxHp,0,1);
+    const hpCol=frac>.5?"#4caf50":frac>.25?"#e8a13a":"#c62828";
+    if(frac>0){
+      const hpG=ctx.createLinearGradient(hpX,0,hpX+hpW*frac,0);
+      hpG.addColorStop(0,shade(hpCol,-35));hpG.addColorStop(1,hpCol);
+      ctx.fillStyle=hpG;rr(hpX,hpY,hpW*frac,5,2.5);ctx.fill();
+      ctx.fillStyle="rgba(255,255,255,.45)";
+      rr(hpX,hpY,hpW*frac,2,1);ctx.fill();
+    }
+    ctx.fillStyle="rgba(0,0,0,.5)";
+    for(let i=1;i<5;i++)ctx.fillRect(hpX+hpW*i/5-.5,hpY,1,5);
+  }
+  ctx.restore();
+}
+const HAS_SPRITES=!!(window.N1GHTSprites&&window.N1GHTSprites.draw);
+function drawScene(now){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if(phase==="idle"||!battle)return;
+  const scale=Math.min(canvas.width/W,canvas.height/H)*SCALE;
+  ctx.save();
+  ctx.translate(canvas.width/2,canvas.height/2);
+  ctx.scale(scale,scale);ctx.translate(-W/2,-H/2);
+  if(shake>0)ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  ctx.globalAlpha=globalAlpha;
+
+  /* --- svet pod kamerou (zoom/pan/náklon) ---
+     Pixel art: svet sa kreslí do nízkeho rozlíšenia a škáluje ostro,
+     HUD a menovky zostávajú ostré na hlavnom canvase. */
+  const mainCtx=ctx;
+  const pctx=(window.N1GHTPixel&&window.N1GHTPixel.begin)?
+    window.N1GHTPixel.begin():null;
+  if(pctx){ctx=pctx;ctx.globalAlpha=globalAlpha;}
+  ctx.save();
+  ctx.translate(W/2,H/2);ctx.rotate(camRoll);
+  ctx.scale(camZoom(),camZoom());ctx.translate(-cam.x,-cam.y);
+  drawArena(now);
+  if(phase==="outro"){
+    const w=fighters.find(f=>f.winner);
+    if(w){
+      /* rotujúce lúče za víťazom */
+      ctx.save();ctx.translate(w.x,w.y-w.size*1.15);
+      ctx.rotate(now*.35);ctx.globalAlpha=globalAlpha*.16;
+      ctx.fillStyle="#fbbf24";
+      for(let i=0;i<12;i++){
+        ctx.rotate(Math.PI/6);ctx.beginPath();
+        ctx.moveTo(0,0);ctx.lineTo(330,-26);ctx.lineTo(330,26);
+        ctx.closePath();ctx.fill();
+      }
+      ctx.restore();ctx.globalAlpha=globalAlpha;
+      /* stupienok víťaza */
+      const px2=W/2,py2=500;
+      stoneBlock(px2-105,py2,210,26,theme().stones[0]);
+      stoneBlock(px2-78,py2+26,156,20,theme().stones[3]);
+      ctx.strokeStyle="#f6c453";ctx.lineWidth=2.5;
+      ctx.shadowColor="#f59e0b";ctx.shadowBlur=14;
+      rr(px2-105,py2,210,26,4);ctx.stroke();ctx.shadowBlur=0;
+      ctx.font="900 19px system-ui";ctx.textAlign="center";
+      ctx.fillStyle="#fbbf24";ctx.fillText("★ 1 ★",px2,py2+19);
+    }
+  }
+  const sorted=fighters.slice().sort((a,b)=>a.y-b.y);
+  sorted.forEach(f=>{
+    /* červený kruh pod obeťou práve prebiehajúceho vyradenia */
+    if(clash&&f===clash.vic&&f.alive){
+      const pulse=1+Math.sin(now*7)*.07;
+      ctx.save();ctx.globalAlpha=globalAlpha*.8;
+      ctx.strokeStyle="#b4233a";ctx.lineWidth=4;
+      ctx.beginPath();
+      ctx.ellipse(f.x,f.y+4,f.size*1.02*pulse,f.size*.29*pulse,0,0,6.29);
+      ctx.stroke();ctx.restore();
+    }
+    if(HAS_SPRITES)window.N1GHTSprites.draw(ctx,f,now,globalAlpha);
+    else drawFighter(f,now);   // záloha bez sprite modulu
+  });
+  drawProjectiles(now);
+  drawEffects(now);
+  drawParticles(now);
+  ctx.globalAlpha=globalAlpha;
+  ctx.restore();
+  if(pctx){
+    if(window.N1GHTPixel.overlay)
+      window.N1GHTPixel.overlay(pctx,arenaName,now,globalAlpha,
+        {cx:bounds.cx,cy:bounds.cy-8,rx:bounds.rx+52,ry:bounds.ry+58});
+    ctx=mainCtx;ctx.imageSmoothingEnabled=false;
+    window.N1GHTPixel.end(ctx,1);
+    ctx.imageSmoothingEnabled=true;
+  }
+  ctx.globalAlpha=globalAlpha;
+  /* menovky a plávajúce texty ostro nad pixel svetom */
+  if(HAS_SPRITES)sorted.forEach(f=>drawNameplate(f,now));
+  floaters.forEach(fl=>{
+    const pos=worldToScreen(fl.x,fl.y-fl.t*44);
+    ctx.globalAlpha=globalAlpha*clamp(1-fl.t/1.1,0,1);
+    ctx.font=fl.big?"900 42px system-ui":"900 27px system-ui";
+    ctx.textAlign="center";
+    outlined(fl.text,pos.x,pos.y,fl.color,7);
+  });
+  ctx.globalAlpha=globalAlpha;
+
+  /* jemný farebný nádych arény (pod HUD, mimo arény priehľadno) */
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(bounds.cx,bounds.cy-8,bounds.rx+52,bounds.ry+58,0,0,6.29);
+  ctx.clip();
+  if(arenaName==="night"){
+    ctx.fillStyle=`rgba(10,16,52,${.1+battleProgress*.08})`;
+    ctx.fillRect(0,0,W,H);
+  }else if(arenaName==="lava"){
+    ctx.fillStyle="rgba(60,12,4,.1)";ctx.fillRect(0,0,W,H);
+  }else if(arenaName==="gladiator"&&battleProgress>.55){
+    ctx.fillStyle=`rgba(70,26,40,${(battleProgress-.55)*.22})`;
+    ctx.fillRect(0,0,W,H);
+  }
+  ctx.restore();ctx.globalAlpha=globalAlpha;
+
+  /* --- HUD (bez zoomu kamery) --- */
+  const left=alive().length;
+  if(phase==="signup"||(phase==="fade"&&fadeFrom==="signup")){
+    const data=signup||battle;
+    ctx.fillStyle="rgba(8,8,13,.78)";
+    rr(W/2-520,14,1040,142,26);ctx.fill();
+    ctx.strokeStyle="rgba(225,29,72,.55)";ctx.lineWidth=2;ctx.stroke();
+    ctx.textAlign="center";
+    ctx.font="900 52px system-ui,Segoe UI,Arial";
+    ctx.shadowColor="#e11d48";ctx.shadowBlur=22;
+    outlined("🎁 GIVEAWAY",W/2,66,"#fff",9);
+    ctx.shadowBlur=0;
+    ctx.font="800 28px system-ui";
+    outlined("🎁 "+data.prize,W/2,106,"#fda4af",6);
+    ctx.font="800 25px system-ui";
+    const closed=data.open===false||
+      (data.ends_at&&Date.now()/1000>=data.ends_at);
+    outlined(closed?"Prihlasovanie uzavreté – losujeme čoskoro! ⚔️"
+      :`Prihlás sa napísaním ${data.keyword} do chatu!`,
+      W/2,140,"#fff",6);
+    /* počítadlo účastníkov */
+    const label=`👥 Účastníkov: ${totalEntrants}`;
+    ctx.font="900 29px system-ui";
+    const tw=ctx.measureText(label).width;
+    ctx.fillStyle="rgba(10,10,14,.88)";
+    rr(W-36-tw-48,168,tw+48,56,28);ctx.fill();
+    ctx.strokeStyle="#e11d48";ctx.lineWidth=3;ctx.stroke();
+    ctx.fillStyle="#fff";ctx.textAlign="center";
+    ctx.fillText(label,W-36-tw/2-24,206);
+    /* čas do konca prihlasovania */
+    if(data.ends_at&&!closed){
+      const secs=Math.max(0,Math.ceil(data.ends_at-Date.now()/1000));
+      const mm=Math.floor(secs/60),ss=String(secs%60).padStart(2,"0");
+      const tlabel=`⏳ ${mm}:${ss}`;
+      ctx.font="900 29px system-ui";
+      const ttw=ctx.measureText(tlabel).width;
+      ctx.fillStyle="rgba(10,10,14,.88)";
+      rr(36,168,ttw+48,56,28);ctx.fill();
+      ctx.strokeStyle=secs<=30?"#f59e0b":"rgba(225,29,72,.7)";
+      ctx.lineWidth=3;ctx.stroke();
+      ctx.fillStyle=secs<=30?"#fde68a":"#fff";
+      ctx.fillText(tlabel,36+ttw/2+24,206);
+    }
+    if(totalEntrants===0){
+      ctx.font="800 27px system-ui";
+      outlined("Aréna čaká na bojovníkov…",W/2,430,
+        "rgba(255,255,255,.9)",6);
+    }
+    let noteY=668;
+    if(hiddenCount>0){
+      ctx.font="700 20px system-ui";
+      outlined(`+${hiddenCount} ďalších bojovníkov čaká mimo záberu`,
+               W/2,noteY,"rgba(255,255,255,.85)",5);
+      noteY-=30;
+    }
+    const note=chanceNote(data);
+    if(note){
+      ctx.font="800 21px system-ui";
+      outlined(note,W/2,noteY,"#fde68a",5);
+    }
+  }else if(phase==="intro"){
+    ctx.fillStyle="rgba(8,8,13,.78)";
+    rr(W/2-520,14,1040,142,26);ctx.fill();
+    ctx.strokeStyle="rgba(225,29,72,.55)";ctx.lineWidth=2;ctx.stroke();
+    ctx.textAlign="center";
+    ctx.font="900 56px system-ui,Segoe UI,Arial";
+    ctx.shadowColor="#e11d48";ctx.shadowBlur=22;
+    outlined("⚔️ GIVEAWAY BATTLE ROYALE",W/2,68,"#fff",9);
+    ctx.shadowBlur=0;
+    ctx.font="800 28px system-ui";
+    outlined("🎁 "+battle.prize,W/2,108,"#fda4af",6);
+    ctx.font="800 26px system-ui";
+    const sub=elimPlan.length===1
+      ?"Finálový duel – vyhráva posledný zostávajúci!"
+      :`${totalEntrants} bojovníkov vstupuje do arény – vyhráva posledný zostávajúci!`;
+    outlined(sub,W/2,142,"#fff",6);
+    let noteY=668;
+    if(hiddenCount>0){
+      ctx.font="700 20px system-ui";
+      outlined(`+${hiddenCount} ďalších bojovníkov padlo mimo záberu`,
+               W/2,noteY,"rgba(255,255,255,.85)",5);
+      noteY-=30;
+    }
+    const note=chanceNote(battle);
+    if(note){
+      ctx.font="800 21px system-ui";
+      outlined(note,W/2,noteY,"#fde68a",5);
+    }
+  }else{
+    const note=chanceNote(battle);
+    ctx.fillStyle="rgba(8,8,13,.72)";
+    rr(20,14,600,note?112:84,20);ctx.fill();
+    ctx.strokeStyle="rgba(225,29,72,.4)";ctx.lineWidth=1.6;ctx.stroke();
+    ctx.textAlign="left";
+    ctx.font="900 33px system-ui,Segoe UI,Arial";
+    ctx.shadowColor="#e11d48";ctx.shadowBlur=14;
+    outlined("⚔️ GIVEAWAY BATTLE ROYALE",36,54,"#fff",7);
+    ctx.shadowBlur=0;
+    ctx.font="800 21px system-ui";
+    outlined("🎁 "+battle.prize,38,86,"#fda4af",5);
+    if(note){
+      ctx.font="800 18px system-ui";
+      outlined(note,38,114,"#fde68a",5);
+    }
+    const label=phase==="outro"?"🏆 Výherca!":`⚔️ Zostáva: ${left}`;
+    ctx.font="900 31px system-ui";
+    const tw=ctx.measureText(label).width;
+    const pop=1+counterPop*.22;
+    ctx.save();
+    ctx.translate(W-36-tw/2-24,52);ctx.scale(pop,pop);
+    ctx.fillStyle="rgba(10,10,14,.88)";
+    rr(-tw/2-24,-30,tw+48,60,30);ctx.fill();
+    ctx.strokeStyle="#e11d48";ctx.lineWidth=3;ctx.stroke();
+    ctx.textAlign="center";ctx.fillStyle="#ffffff";
+    ctx.fillText(label,0,11);
+    ctx.restore();
+    const total=Math.max(1,elimPlan.length);
+    const done=clamp((totalEntrants-hiddenCount-left)/total,0,1);
+    ctx.fillStyle="rgba(255,255,255,.16)";rr(120,14,1040,7,3.5);ctx.fill();
+    ctx.fillStyle="#e11d48";
+    if(done>0){rr(120,14,1040*done,7,3.5);ctx.fill();}
+  }
+
+  if(phase==="intro"&&phaseT>1.9){
+    const t=phaseT-1.9;
+    const label=t<1.65?String(3-Math.floor(t/.55)):"BOJUJTE!";
+    const pop=1+Math.max(0,.18-(t%.55))*.9;
+    ctx.save();ctx.translate(W/2,415);ctx.scale(pop,pop);
+    ctx.fillStyle="rgba(10,10,14,.72)";
+    ctx.beginPath();ctx.arc(0,0,86,0,6.29);ctx.fill();
+    ctx.strokeStyle="#e11d48";ctx.lineWidth=4;ctx.stroke();
+    ctx.strokeStyle="#fbbf24";ctx.lineWidth=6;ctx.lineCap="round";
+    ctx.beginPath();
+    ctx.arc(0,0,86,-Math.PI/2,-Math.PI/2+clamp(t/1.9,0,1)*6.29);ctx.stroke();
+    ctx.font=label==="BOJUJTE!"?"900 34px system-ui":"900 76px system-ui";
+    ctx.textAlign="center";
+    outlined(label,0,label==="BOJUJTE!"?12:27,"#fff",8);
+    ctx.restore();
+  }
+  if(phase==="fight"&&clash&&clash.isFinal){
+    const vg=ctx.createRadialGradient(W/2,H/2,300,W/2,H/2,760);
+    vg.addColorStop(0,"rgba(30,10,4,0)");
+    vg.addColorStop(1,"rgba(30,10,4,.5)");
+    ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  }
+  if(slowmoT>0){           // dramatická vineta slow-motion úderu
+    const vg=ctx.createRadialGradient(W/2,H/2,260,W/2,H/2,740);
+    vg.addColorStop(0,"rgba(0,0,0,0)");
+    vg.addColorStop(1,`rgba(0,0,0,${clamp(slowmoT,0,1)*.42})`);
+    ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  }
+  if(commentary&&phase==="fight"){
+    let fs=34;
+    ctx.font=`900 ${fs}px system-ui`;
+    while(ctx.measureText(commentary).width>1140&&fs>21){
+      fs-=1;ctx.font=`900 ${fs}px system-ui`;
+    }
+    const tw=ctx.measureText(commentary).width;
+    ctx.fillStyle="rgba(10,10,14,.9)";
+    rr(W/2-tw/2-30,H-74,tw+60,58,29);ctx.fill();
+    ctx.strokeStyle="rgba(225,29,72,.85)";ctx.lineWidth=2.5;ctx.stroke();
+    ctx.textAlign="center";ctx.fillStyle="#ffffff";
+    ctx.fillText(commentary,W/2,H-35);
+  }
+  if(phase==="outro"){
+    const w=fighters.find(f=>f.winner);
+    if(w){
+      const pop=clamp(phaseT*2.4,0,1);
+      ctx.save();ctx.translate(W/2,168);ctx.scale(pop,pop);
+      ctx.fillStyle="rgba(10,10,14,.9)";rr(-370,-72,740,158,28);ctx.fill();
+      ctx.strokeStyle="#fbbf24";ctx.lineWidth=3.5;
+      ctx.shadowColor="#f59e0b";ctx.shadowBlur=26;ctx.stroke();ctx.shadowBlur=0;
+      ctx.textAlign="center";
+      ctx.font="900 36px system-ui";
+      outlined("🏆 VÝHERCA 🏆",0,-24,"#fbbf24",7);
+      ctx.font="900 56px system-ui";
+      const wname="@"+w.user,ww=ctx.measureText(wname).width;
+      drawPlatformIcon(w.platform,-ww/2-58,-14,48);
+      outlined(wname,26,36,"#fff",8);
+      ctx.font="800 25px system-ui";
+      outlined("vyhráva 🎁 "+battle.prize,0,72,"#fda4af",6);
+      ctx.restore();
+      const crown=worldToScreen(w.x,w.y-w.size*2.85+Math.sin(now*3)*5);
+      ctx.font=`${w.size*1.2*camZoom()}px system-ui`;ctx.textAlign="center";
+      ctx.fillStyle="#ffffff";
+      ctx.fillText("👑",crown.x,crown.y);
+    }
+  }
+  ctx.restore();
+}
+
+/* ------------------------------------------------ aktualizácia */
+let lastTs=performance.now();
+function frame(ts){
+  const rawDt=Math.min(.05,(ts-lastTs)/1000);lastTs=ts;
+  /* spomalenie vo finále + výrazný slow-motion na víťazný úder */
+  let slow=(phase==="fight"&&clash&&clash.isFinal&&clash.vic.alive)?0.55:1;
+  if(slowmoT>0){slowmoT-=rawDt;slow=.22;}
+  const dt=rawDt*slow;
+  const now=ts/1000;
+  if(phase!=="idle"){
+    phaseT+=(phase==="fight"?dt:rawDt);
+    counterPop=Math.max(0,counterPop-dt*2.4);
+    shake=Math.max(0,shake-dt*26);
+    /* postup boja riadi západ slnka a silu pochodní */
+    if(phase==="intro"||phase==="signup")battleProgress=0;
+    else if(phase==="fight")
+      battleProgress=clamp((elimIdx-(clash?1-clash.t/clash.window:0))/
+        Math.max(1,elimPlan.length),0,1);
+    else battleProgress=1;
+    torchBoost=theme().torch*(arenaName==="winter"?1:.8+battleProgress*.85);
+    SFX.ambientFx(rawDt);
+    updateCamera(rawDt);
+    /* diváci občas hodia kvety, arénou prejde prachový vír */
+    flowerT-=dt;
+    if(flowerT<=0&&(phase==="fight"||phase==="outro"||phase==="signup")){
+      throwFlowers(phase==="outro"?7:3,phase==="outro");
+      flowerT=phase==="outro"?1.6+Math.random()*1.6:4.5+Math.random()*4;
+    }
+    whirlT-=dt;
+    if(whirlT<=0&&phase==="fight"){
+      const pt=randomPoint(Math.random);
+      particles.push({x:pt.x,y:pt.y+10,vx:(Math.random()<.5?-1:1)*
+        (26+Math.random()*30),vy:0,life:3.6,t:0,whirl:true,
+        color:arenaName==="winter"?"#e8f4ff":arenaName==="lava"?"#ff9a5c":
+          arenaName==="night"?"#aebfe8":"#e3c491",
+        size:34+Math.random()*22});
+      whirlT=7+Math.random()*7;
+    }
+    if(phase==="signup"){
+      globalAlpha=clamp(globalAlpha+rawDt*1.8,0,1);
+      battleProgress=0;
+      fighters.forEach(f=>{f.spawnT=clamp(f.spawnT+dt*1.5,0,1);});
+    }else if(phase==="intro"){
+      globalAlpha=fromSignup?1:clamp(phaseT*1.8,0,1);
+      fighters.forEach((f,i)=>{
+        if(f.spawnT<1)
+          f.spawnT=clamp((phaseT-Math.min(i,24)*.035)*2.4,0,1);
+      });
+      if(phaseT>1.9){ // pípnutie pri každom čísle odpočtu
+        const n=3-Math.floor((phaseT-1.9)/.55);
+        if(n!==lastCount&&n>=1){lastCount=n;SFX.countdown(false);}
+      }
+      if(phaseT>=INTRO){
+        phase="fight";phaseT=0;
+        fighters.forEach(f=>{f.spawnT=1;});
+        SFX.countdown(true);SFX.horn();SFX.cheer(.7);
+        throwFlowers(16,true);
+      }
+    }else if(phase==="fight"){
+      globalAlpha=1;updateFight(dt,now);
+    }else if(phase==="outro"){
+      const w=fighters.find(f=>f.winner);
+      if(w&&Math.random()<dt*10)spawnHit(
+        w.x+(Math.random()-.5)*240,w.y-130-Math.random()*90,
+        COLORS[Math.floor(Math.random()*COLORS.length)],10,1.1);
+      if(phaseT>=OUTRO){phase="fade";phaseT=0;}
+    }else if(phase==="fade"){
+      globalAlpha=clamp(1-phaseT,0,1);
+      if(phaseT>=1){phase="idle";battle=null;fighters=[];clash=null;
+        effects=[];signup=null;signupId=null;fadeFrom=null;SFX.crowdStop();}
+    }
+    // intro: bojovníci sa už voľne potulujú po aréne;
+    // outro: výherca príde do stredu
+    if(phase==="intro")updateMovement(dt,now,.55);
+    if(phase==="signup")updateMovement(dt,now,.45);
+    if(phase==="outro"){
+      const w=fighters.find(f=>f.winner);
+      if(w&&w.alive){
+        const dx=w.tx-w.x,dy=w.ty-w.y,d=Math.hypot(dx,dy)||1;
+        const sp=Math.min(150,d*2.2);
+        w.x+=dx/d*sp*dt;w.y+=dy/d*sp*dt;
+        if(Math.abs(dx)>12)w.face=dx>0?1:-1;
+      }
+    }
+    fighters.forEach(f=>{
+      f.attackT=Math.max(0,f.attackT-dt);
+      f.hitT=Math.max(0,f.hitT-dt);
+      f.dodgeT=Math.max(0,(f.dodgeT||0)-dt);
+      f.blockT=Math.max(0,(f.blockT||0)-dt);
+      f.fearT=Math.max(0,(f.fearT||0)-dt);
+      f.comboT=Math.max(0,(f.comboT||0)-dt);
+      if(f.comboT<=0)f.combo=0;
+      /* pot pri únave/zranení */
+      if(f.alive&&f.hp<f.maxHp*.45){
+        f.sweatT-=dt;
+        if(f.sweatT<=0){
+          f.sweatT=.5+Math.random()*.8;
+          particles.push({x:f.x+f.face*f.size*.2,y:f.y-f.size*1.95,
+            vx:f.face*36,vy:-26,life:.55,t:0,color:"#bfe3ff",size:2.6});
+        }
+      }
+      if(f.fallT>0)f.fallT+=dt*.5;
+      f.size=lerp(f.size,f.targetSize,1-Math.exp(-dt*3.4));
+      f.hpDisp=lerp(f.hpDisp,f.hp,1-Math.exp(-dt*6));
+      if(Math.abs(f.hpDisp-f.hp)<.6)f.hpDisp=f.hp;
+    });
+    projectiles=projectiles.filter(p=>{
+      p.t+=dt;
+      if(p.t>=0&&p.t<p.dur&&Math.random()<dt*30){
+        const t=clamp(p.t/p.dur,0,1);
+        particles.push({x:lerp(p.x,p.tx,t),y:lerp(p.y,p.ty,t),
+          vx:(Math.random()-.5)*36,vy:(Math.random()-.5)*36,
+          life:.32,t:0,color:p.color,
+          size:p.kind==="fire"?6+Math.random()*5:2.6,dust:p.kind==="fire"});
+      }
+      if(p.t>=p.dur){
+        if(p.decoy){
+          spawnHit(p.tx,p.ty,"#fde68a",4,.55);
+        }else{
+          if(p.kind==="fire"&&p.outcome!=="dodge"){
+            effects.push({type:"explosion",x:p.tx,y:p.ty,t:0,life:.42});
+            SFX.explosion();
+          }
+          damage(p.att,p.vic,p.frac,p.lethal,p.outcome);
+        }
+        return false;
+      }
+      return true;
+    });
+    effects=effects.filter(e=>(e.t+=dt)<e.life);
+    particles=particles.filter(p=>{
+      p.t+=dt;
+      if(p.foot)return p.t<p.life;          // stopy zostávajú v piesku
+      p.x+=p.vx*dt;p.y+=p.vy*dt;
+      if(p.flower){p.vy+=p.grav*dt;p.vx*=.995;
+        p.x+=Math.sin(now*4+p.rot)*16*dt;}
+      else if(p.petal){p.x+=Math.sin(now*3+p.rot)*34*dt;p.vy=Math.min(p.vy+30*dt,105);}
+      else if(p.whirl){p.y+=Math.sin(now*2.2+p.x*.01)*7*dt;}
+      else p.vy+=(p.confetti?26:(p.ring||p.dust)?-14:260)*dt;
+      if(p.spark||p.streak){p.vx*=.92;p.vy*=.92;}
+      return p.t<p.life&&p.y<H+40;
+    });
+    floaters=floaters.filter(fl=>(fl.t+=dt)<1.15);
+    capParticles();   // tvrdý strop častíc každý snímok (výkon v OBS)
+  }
+  drawScene(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ------------------------------------------------ dáta z bota / demo */
+async function poll(){
+  try{
+    const r=await fetch("/api/giveaway/battle-state",{cache:"no-store"});
+    if(r.ok){
+      const data=await r.json();
+      const b=data.battle;
+      if(b&&b.id!==lastBattleId){
+        lastBattleId=b.id;
+        // neprehrávaj starú bitku po reštarte OBS zdroja
+        if(Date.now()/1000-b.started_at<b.duration+20){startBattle(b);}
+        else if(data.signup&&data.signup.id!==lastBattleSignupId)syncSignup(data.signup);
+        else endSignup();
+      }else if(phase!=="intro"&&phase!=="fight"&&phase!=="outro"){
+        if(data.signup&&data.signup.id!==lastBattleSignupId)syncSignup(data.signup);
+        else endSignup();
+      }
+    }
+  }catch(e){/* bot nebeží – widget zostáva priehľadný */}
+  setTimeout(poll,800);
+}
+if(params.has("demo")){
+  const n=clamp(parseInt(params.get("demo"))||12,2,60);
+  const names=["Streamer","Anna","Boris","Cyril","Dana","Emil","Fero","Gita",
+    "Hugo","Iva","Jano","Kika","Laco","Mima","Noro","Ola","Palo","Ria",
+    "Stano","Tina","Udo","Vera","Waldo","Xena","Yuri","Zora","Adam","Beba",
+    "Celo","Dodo","Ema","Filip","Gabo","Hana","Ivan","Jula","Kubo","Lena",
+    "Maroš","Nina","Oto","Petra","Rado","Sima","Teo","Ula","Vlado","Wera",
+    "Xaver","Yvona","Zdeno","Alica","Bruno","Ceca","Dano","Ela","Fedor",
+    "Greta","Henrich","Iveta"];
+  const platforms=["kick","twitch","youtube"];
+  const entrants=names.slice(0,n).map((user,i)=>{
+    const sub=i%4===0;
+    const tier=sub?((i/4)%3)+1:0;   // ukážka tierov 1-3
+    return {key:platforms[i%3]+":"+user.toLowerCase(),user,
+      platform:platforms[i%3],sub,tier,
+      weight:[1,1.2,1.4,1.6][tier]};
+  });
+  const winner=entrants[Math.floor(Math.random()*entrants.length)];
+  const order=entrants.filter(e=>e!==winner).map(e=>e.key)
+    .sort(()=>Math.random()-.5);
+  const demo={id:"demo"+Date.now(),prize:"Steam kľúč (ukážka)",sub_weight:1.2,
+    chance_mode:"tier",tier_weights:{tier1:1.2,tier2:1.4,tier3:1.6},
+    arena:arenaName,sound:soundOn,
+    duration:Math.min(80,Math.max(15,9+(n-1)*2.4)),started_at:Date.now()/1000,
+    entrants,elimination_order:order,winner:winner.key};
+  if(params.has("signup")){
+    /* ukážka prihlasovania: účastníci pribúdajú bránami, potom battle
+       s tými istými postavičkami */
+    let joined=0;
+    const endsAt=Date.now()/1000+n*1.1+4;
+    const tick=()=>{
+      joined=Math.min(n,joined+1);
+      syncSignup({id:"demo-signup",prize:demo.prize,keyword:"!giveaway",
+        open:true,ends_at:endsAt,sub_weight:1.2,chance_mode:"tier",
+        tier_weights:{tier1:1.2,tier2:1.4,tier3:1.6},arena:arenaName,
+        sound:soundOn,entrants:entrants.slice(0,joined)});
+      if(joined<n)setTimeout(tick,1100);
+      else setTimeout(()=>startBattle(demo),2600);
+    };
+    syncSignup({id:"demo-signup",prize:demo.prize,keyword:"!giveaway",
+      open:true,ends_at:endsAt,sub_weight:1.2,chance_mode:"tier",
+        tier_weights:{tier1:1.2,tier2:1.4,tier3:1.6},arena:arenaName,
+      sound:soundOn,entrants:[]});
+    setTimeout(tick,900);
+  }else startBattle(demo);
+  addEventListener("click",()=>location.reload());
+}else{
+  poll();
+}
+</script>
+</body>
+</html>

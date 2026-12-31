@@ -1,0 +1,63 @@
+{
+ "name": "N1GHT Bot – ovládanie",
+ "short_name": "N1GHT Bot",
+ "id": "/",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "display_override": [
+  "standalone",
+  "minimal-ui"
+ ],
+ "background_color": "#0a0a0c",
+ "theme_color": "#0a0a0c",
+ "lang": "sk",
+ "description": "Ovládanie stream bota N1GHT (Kick, Twitch, YouTube)",
+ "categories": [
+  "utilities"
+ ],
+ "icons": [
+  {
+   "src": "/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "/icon-maskable-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Giveaway",
+   "short_name": "Giveaway",
+   "url": "/#giveaway",
+   "icons": [
+    {
+     "src": "/icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Logy",
+   "short_name": "Logy",
+   "url": "/#logy",
+   "icons": [
+    {
+     "src": "/icon-192.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  }
+ ]
+}

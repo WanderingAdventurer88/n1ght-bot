@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="sk">
+<head>
+<meta charset="utf-8">
+<title>N1GHT Socials rotátor</title>
+<style>
+  /* OBS Browser Source, odporúčaná veľkosť 460x120.
+     Priehľadné pozadie, siete sa striedajú s plynulým prechodom.
+     Nastavenie (ktoré siete, interval) je v dashboarde v kategórii
+     🧩 Widgety; widget si ho sám obnovuje. ?scale=1.5 zväčší. */
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:transparent;
+    font-family:"Segoe UI",system-ui,Arial,sans-serif; }
+  #wrap { position:absolute; inset:0; display:flex; align-items:center;
+    justify-content:center; }
+  #card { display:flex; align-items:center; gap:18px;
+    background:rgba(10,10,14,.82); border:1px solid rgba(225,29,72,.55);
+    border-left:6px solid #e11d48; border-radius:18px;
+    padding:16px 26px 16px 18px; color:#f2f2f5;
+    box-shadow:0 0 26px rgba(225,29,72,.35), 0 8px 30px rgba(0,0,0,.6);
+    opacity:0; transform:translateY(14px);
+    transition:opacity .55s ease, transform .55s ease; }
+  #card.on { opacity:1; transform:translateY(0); }
+  #icon { width:64px; height:64px; object-fit:contain;
+    filter:drop-shadow(0 2px 8px rgba(0,0,0,.7)); }
+  .texts { line-height:1.15; white-space:nowrap; }
+  #network { font-size:17px; font-weight:700; letter-spacing:3px;
+    text-transform:uppercase; color:#fb7185; }
+  #handle { font-size:34px; font-weight:800; letter-spacing:.5px;
+    text-shadow:0 2px 12px rgba(0,0,0,.9); }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="card">
+  <img id="icon" alt="">
+  <div class="texts"><div id="network"></div><div id="handle"></div></div>
+</div></div>
+<script>
+"use strict";
+const NETWORKS = {
+  kick:      {name:"Kick",      icon:"/icons/kick.png"},
+  youtube:   {name:"YouTube",   icon:"/icons/youtube.png"},
+  tiktok:    {name:"TikTok",    icon:"/icons/tiktok.png"},
+  instagram: {name:"Instagram", icon:"/icons/instagram.png"},
+  discord:   {name:"Discord",   icon:"/icons/discord.png",
+              handle:""},
+};
+const params = new URLSearchParams(location.search);
+const scale = parseFloat(params.get("scale") || "1");
+if (scale && scale !== 1)
+  document.getElementById("wrap").style.transform = `scale(${scale})`;
+
+let cfg = {networks:Object.keys(NETWORKS), interval_seconds:5,
+           handle:""};
+let idx = 0, timer = null;
+const card = document.getElementById("card");
+
+function show(){
+  const list = (cfg.networks || []).filter(n => NETWORKS[n]);
+  if (!list.length){ card.classList.remove("on"); return; }
+  const key = list[idx % list.length];
+  const net = NETWORKS[key];
+  card.classList.remove("on");
+  setTimeout(()=>{
+    document.getElementById("icon").src = net.icon;
+    document.getElementById("network").textContent = net.name;
+    document.getElementById("handle").textContent =
+      net.handle || cfg.handle || "";
+    card.classList.add("on");
+  }, 580);
+  idx++;
+}
+function restart(){
+  if (timer) clearInterval(timer);
+  const secs = Math.max(2, Math.min(60, +cfg.interval_seconds || 5));
+  show();
+  timer = setInterval(show, secs * 1000);
+}
+async function loadCfg(){
+  try{
+    const r = await fetch("/api/socials/config", {cache:"no-store"});
+    if (r.ok){
+      const fresh = await r.json();
+      if (JSON.stringify(fresh) !== JSON.stringify(cfg)){
+        cfg = fresh; idx = 0; restart();
+      }
+    }
+  }catch(e){ /* bot reštartuje, beží ďalej s posledným nastavením */ }
+}
+restart();
+loadCfg(); setInterval(loadCfg, 15000);
+</script>
+</body>
+</html>

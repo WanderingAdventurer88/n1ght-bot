@@ -1,0 +1,4 @@
+# Bot beží len na štandardnej knižnici; pywebview je len pre
+# natívne okno desktopovej appky (bez neho sa dashboard otvorí
+# v prehliadači). PyInstaller a Pillow sú len na build v CI.
+pywebview>=5.0
