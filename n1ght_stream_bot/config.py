@@ -1,0 +1,182 @@
+"""Konfigurácia: config.json (upravuje dashboard) + tajomstvá z env premenných.
+
+Tokeny sa NIKDY neukladajú do config.json ani nelogujú.
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import sys
+import threading
+from pathlib import Path
+
+
+def app_dir() -> Path:
+    """Priečinok pre dáta (.env, config.json, points.json).
+
+    Pri zabalenom .exe (PyInstaller) je to priečinok vedľa .exe, aby dáta
+    prežili reštart; pri spustení zo zdrojákov koreň projektu.
+    """
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+def resource_dir() -> Path:
+    """Priečinok s pribalenými súbormi (static/) – v .exe je to _MEIPASS."""
+    base = getattr(sys, "_MEIPASS", None)
+    return Path(base) if base else app_dir()
+
+
+ROOT = app_dir()
+CONFIG_PATH = Path(os.environ.get("N1GHT_CONFIG", ROOT / "config.json"))
+
+DEFAULT_CONFIG: dict = {
+    "bot_name": "N1GHT Bot",
+    "platforms": {
+        "kick": {"enabled": False, "channel": ""},
+        "twitch": {"enabled": False, "channel": ""},
+        "youtube": {"enabled": False, "channel": ""},
+    },
+    "commands": [
+        {"name": "discord", "response": "Pridaj sa na náš Discord! Odkaz nájdeš v popise streamu.",
+         "enabled": True, "platforms": ["kick", "twitch", "youtube"], "cooldown_seconds": 10},
+        {"name": "socials", "response": "Moje sociálne siete nájdeš v popise streamu.",
+         "enabled": True, "platforms": ["kick", "twitch", "youtube"], "cooldown_seconds": 10},
+        {"name": "setup", "response": "Setup nájdeš v popise streamu a na Discorde v kanáli odkazy.",
+         "enabled": True, "platforms": ["kick", "twitch", "youtube"], "cooldown_seconds": 15},
+    ],
+    "timers": [
+        {"name": "discord-pozvanka", "message": "🔴 Pridaj sa do našej komunity na Discorde! Odkaz je v popise streamu.",
+         "interval_minutes": 15, "enabled": True, "platforms": ["kick", "twitch", "youtube"],
+         "min_chat_lines": 5},
+    ],
+    "moderation": {
+        "enabled": True,
+        "caps_enabled": True, "caps_min_length": 10, "caps_ratio": 0.8,
+        "links_enabled": True, "allowed_domains": ["kick.com", "discord.gg", "youtube.com", "youtu.be", "twitch.tv"],
+        "spam_enabled": True, "spam_repeat_limit": 3, "spam_window_seconds": 30,
+        "banned_words": [],
+        "timeout_seconds": 60,
+        "exempt_roles": ["broadcaster", "moderator", "owner", "admin"],
+        "warning_message": "@{user}, prosím dodržiavaj pravidlá chatu.",
+    },
+    "games": {
+        "enabled": True, "platforms": ["kick", "twitch", "youtube"],
+        "starting_points": 100, "min_bet": 10, "max_bet": 1000,
+        "cooldown_seconds": 5,
+        # Minihry: duel (výzva vyprší a stávka sa vráti), kvíz
+        # (ktokoľvek, ale s cooldownom; moderátor hneď), lotéria.
+        "duel_timeout_seconds": 60,
+        "quiz_reward": 100, "quiz_time_seconds": 60,
+        "quiz_cooldown_seconds": 300,
+        "lottery_seconds": 60,
+        # Obchod za body (!obchod / !kupit); ceny v bodoch, nákupy
+        # sa ukladajú do shop-purchases.json a vidno ich v dashboarde.
+        "shop_prices": {"shoutout": 250, "vyber-hry": 1000,
+                        "vlastny-prikaz": 2000},
+    },
+    "predictions": {
+        "enabled": True, "platforms": ["kick", "twitch", "youtube"],
+        "min_bet": 10, "max_bet": 1000, "cooldown_seconds": 5,
+    },
+    "song_requests": {
+        "enabled": True, "platforms": ["kick", "twitch", "youtube"],
+        "max_queue": 20, "max_per_user": 3, "cooldown_seconds": 10,
+    },
+    "notifications": {
+        "kick_follow": "Ďakujeme za follow, @{user}! Vitaj v N1GHT 🎮",
+        "kick_sub": "Ďakujeme za sub, @{user}! 🔥",
+        "kick_gift": "@{user} daroval sub pre @{target}! Ďakujeme! 🎁",
+        "discord_webhook_enabled": False,
+    },
+    # Uvítanie nových divákov: prvá správa v chate = jedno uvítanie
+    # @menom. Uvítaní sa pamätajú vo welcomed-users.json vedľa appky,
+    # cooldown chráni chat pred spamom pri raide. Nastavuje sa
+    # v dashboarde v kategórii 🔔 Notifikácie.
+    "welcome": {
+        "enabled": True,
+        "message": "Vitaj v N1GHT komunite, @{user}! 🌙",
+        "cooldown_seconds": 30,
+    },
+    # Automatický shoutout pri raide (Twitch EventSub channel.raid;
+    # Kick oficiálny raid webhook nemá). {user} = raider,
+    # {viewers} = počet divákov, {url} = odkaz na jeho kanál.
+    "raid_shoutout": {
+        "enabled": True,
+        "message": ("🚨 RAID! Ďakujeme @{user} za raid "
+                    "s {viewers} divákmi! Choďte ho podporiť: "
+                    "{url} 🔥"),
+    },
+    # Widgety (napr. Spotify) spúšťané spolu s botom; priečinok widgetu
+    # sa hľadá automaticky vedľa priečinka bota, "path" je vlastná cesta.
+    "widgets": {
+        "spotify": {"autostart": True, "path": ""},
+    },
+    # Tunel (ngrok) sa po štarte bota spustí sám, ak je v Setupe
+    # vyplnená statická doména + authtoken. Vypnúť sa dá v dashboarde
+    # v kategórii 🔌 Setup. Platí pre desktop aj server režim.
+    "tunnel": {"autostart": True},
+    # Socials rotátor widget pre OBS (/socials): ktoré siete sa
+    # striedajú a ako často. Nastavuje sa v dashboarde (🧩 Widgety).
+    "socials_widget": {
+        "networks": ["kick", "youtube", "tiktok", "instagram", "discord"],
+        "interval_seconds": 5,
+        "handle": "",
+    },
+    # Giveaway battle animácia (/giveaway-battle): vzhľad arény a zvuky.
+    # Nastavuje sa v dashboarde v kategórii 🎁 Giveaway; widget si
+    # nastavenie prečíta zo scenára bitky. Zvuk je predvolene vypnutý
+    # (v OBS sa dá zapnúť aj parametrom ?sound=1 v adrese zdroja).
+    "giveaway_battle": {
+        "arena": "gladiator",   # gladiator | night | winter | lava
+        "sound": False,
+    },
+}
+
+_lock = threading.Lock()
+
+
+def _merge(base: dict, override: dict) -> dict:
+    out = copy.deepcopy(base)
+    for key, value in (override or {}).items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _merge(out[key], value)
+        else:
+            out[key] = copy.deepcopy(value)
+    return out
+
+
+def load_config(path: Path | None = None) -> dict:
+    path = path or CONFIG_PATH
+    if path.exists():
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            data = {}
+        return _merge(DEFAULT_CONFIG, data)
+    return copy.deepcopy(DEFAULT_CONFIG)
+
+
+def save_config(config: dict, path: Path | None = None) -> None:
+    path = path or CONFIG_PATH
+    with _lock:
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(path)
+
+
+def env(name: str) -> str:
+    """Tajomstvo z prostredia; hodnotu nikdy neloguj."""
+    return os.environ.get(name, "").strip()
+
+
+def server_mode() -> bool:
+    """Nonstop prevádzka na serveri/VM (N1GHT_SERVER_MODE=1 alebo --server).
+
+    V server režime dashboard vyžaduje heslo a widgety sa nespúšťajú
+    (patria na PC pri OBS). Tunel sa spúšťa a stráži automaticky
+    v oboch režimoch (config tunnel.autostart).
+    """
+    return env("N1GHT_SERVER_MODE").lower() in ("1", "true", "yes", "ano")
