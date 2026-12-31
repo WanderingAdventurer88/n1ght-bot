@@ -1,0 +1,25 @@
+# Dáta a tajomstvá – nikdy do repozitára
+.env
+config.json
+points.json
+giveaway-history.json
+shop-purchases.json
+welcomed-users.json
+dashboard-setup-code.txt
+*.pid
+logs/
+.update/
+zaloha-*/
+# Binárky a build výstupy (ikony generuje CI cez tools/make_icons.py)
+bin/
+dist/
+build/
+*.exe
+*.exe.bak
+*.zip
+*.ico
+static/icon-*.png
+static/icons/*.png
+__pycache__/
+*.pyc
+outro-events.json

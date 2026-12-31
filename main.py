@@ -1,0 +1,133 @@
+"""N1GHT Bot – desktopová aplikácia aj nonstop server režim.
+
+Desktop: N1GHT-Bot.exe je plnohodnotná Windows aplikácia – dashboard
+sa otvorí v jej vlastnom okne (nie v prehliadači), v kategórii
+🔌 Setup vyplníš ID a klikneš Pripojiť. Po štarte appka skontroluje
+GitHub Releases a ak je novšia verzia, v okne vyskočí banner
+„Dostupná aktualizácia“ s tlačidlom Aktualizovať. Autostart po
+prihlásení do Windows sa zapína v Setupe (--no-browser = štart
+bez okna, bot beží na pozadí). Zavretie okna appku vypne.
+Dashboard beží aj na http://127.0.0.1:8765 pre OBS widgety a
+mobilné ovládanie cez tunel. Logy idú do dashboardu (kategória
+📋 Logy) aj do súboru logs/n1ght-bot.log.
+
+Server režim (nonstop prevádzka na VM/VPS): python main.py --server
+Dashboard vyžaduje heslo (prvé nastavenie cez jednorazový setup kód)
+a widgety sa nespúšťajú. Tunel sa v oboch režimoch spúšťa sám, ak je
+v Setupe ngrok doména + authtoken. Návod: NAVOD-SERVER.md.
+"""
+import logging
+import os
+import socket
+import sys
+import threading
+import webbrowser
+from logging.handlers import RotatingFileHandler
+
+
+def _setup_logging() -> None:
+    """Logy do súboru (logs/n1ght-bot.log) + konzola, ak existuje.
+
+    Pri spustení cez pythonw / windowed .exe konzola nie je a
+    sys.stdout/stderr môžu byť None – print() by vtedy padol, preto
+    ich presmerujeme do prázdna a všetko dôležité ide cez logging
+    do súboru a do dashboardu.
+    """
+    from n1ght_stream_bot.config import app_dir
+    handlers: list[logging.Handler] = []
+    try:
+        log_dir = app_dir() / "logs"
+        log_dir.mkdir(exist_ok=True)
+        handlers.append(RotatingFileHandler(
+            log_dir / "n1ght-bot.log", maxBytes=1_000_000, backupCount=3,
+            encoding="utf-8"))
+    except OSError:
+        pass  # priečinok len na čítanie – logy zostanú v dashboarde
+    if sys.stderr is not None:
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(level=logging.INFO,
+                        format="%(asctime)s %(levelname)s %(message)s",
+                        handlers=handlers or [logging.NullHandler()])
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
+
+def _already_running(port: int) -> bool:
+    """True, ak na porte dashboardu už niečo počúva (bežiaci bot)."""
+    with socket.socket() as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex(("127.0.0.1", port)) == 0
+
+
+def main() -> None:
+    if "--server" in sys.argv:
+        os.environ["N1GHT_SERVER_MODE"] = "1"
+    _setup_logging()
+    log = logging.getLogger("n1ght-stream-bot")
+    from n1ght_stream_bot import __version__, auth, desktop, secrets_store, updater
+    from n1ght_stream_bot.config import app_dir, server_mode
+    secrets_store.load_into_environ()
+    from n1ght_stream_bot.bot import N1ghtStreamBot
+    from n1ght_stream_bot.dashboard import serve, serve_in_thread
+
+    port = int(os.environ.get("N1GHT_DASHBOARD_PORT", "8765"))
+    if _already_running(port):
+        # Druhé spustenie (napr. dvojklik počas autostartu) nesmie
+        # vytvoriť druhého bota – len otvor dashboard bežiaceho.
+        log.info("N1GHT Bot už beží na porte %s, druhú kópiu "
+                 "nespúšťam.", port)
+        if "--no-browser" not in sys.argv and not server_mode():
+            if "--browser" in sys.argv or not desktop.open_window(
+                    f"http://127.0.0.1:{port}"):
+                webbrowser.open(f"http://127.0.0.1:{port}")
+        return
+
+    pid_path = app_dir() / "n1ght-bot.pid"
+    try:
+        pid_path.write_text(str(os.getpid()), encoding="utf-8")
+    except OSError:
+        pid_path = None  # stop-windows.bat si poradí aj cez API
+    bot = N1ghtStreamBot()
+    bot.log(f"N1GHT Bot verzia {__version__} štartuje.")
+    bot.start()
+    if not server_mode():
+        updater.start_background_checks()
+    if server_mode():
+        code = auth.ensure_setup_code()
+        if code:
+            # Kód patrí len Ladislavovi (odovzdá ho Jozif), nie do logov
+            # zdieľaných inde – tu je v konzole služby a v súbore vedľa .env.
+            print(f"Dashboard ešte nemá heslo. Jednorazový setup kód: "
+                  f"{code} (súbor dashboard-setup-code.txt vedľa .env)")
+            bot.log("Dashboard čaká na vytvorenie hesla cez setup kód.")
+    try:
+        if server_mode() or "--no-browser" in sys.argv:
+            serve(bot, port=port)
+        elif "--browser" in sys.argv:
+            threading.Timer(1.0, webbrowser.open,
+                            args=(f"http://127.0.0.1:{port}",)).start()
+            serve(bot, port=port)
+        else:
+            # Plnohodnotná appka: dashboard vo vlákne, natívne okno
+            # v hlavnom vlákne. Zavretie okna = vypnutie appky.
+            server = serve_in_thread(bot, port=port)
+            if not desktop.open_window(f"http://127.0.0.1:{port}"):
+                webbrowser.open(f"http://127.0.0.1:{port}")
+                server.serve_forever()
+            else:
+                server.shutdown()
+    finally:
+        bot.shutdown()  # widgety (Spotify) a tunel skončia s botom
+        if pid_path is not None:
+            try:
+                if pid_path.read_text(encoding="utf-8").strip() == \
+                        str(os.getpid()):
+                    pid_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+if __name__ == "__main__":
+    main()

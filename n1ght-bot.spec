@@ -1,0 +1,33 @@
+# PyInstaller špecifikácia – jeden súbor N1GHT-Bot.exe
+# Build na Windowse: dvojklik na build-windows.bat
+import sys
+
+block_cipher = None
+
+a = Analysis(
+    ["main.py"],
+    pathex=[],
+    binaries=[],
+    datas=[("static", "static")],
+    hiddenimports=["webview"],
+    hookspath=[],
+    runtime_hooks=[],
+    excludes=[],
+    cipher=block_cipher,
+    noarchive=False,
+)
+pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
+exe = EXE(
+    pyz,
+    a.scripts,
+    a.binaries,
+    a.zipfiles,
+    a.datas,
+    [],
+    name="N1GHT-Bot",
+    debug=False,
+    strip=False,
+    upx=False,
+    console=False,  # bez CMD okna; logy idú do logs/n1ght-bot.log a dashboardu
+    icon="n1ght-bot.ico",
+)
