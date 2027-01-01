@@ -22,6 +22,11 @@ PATCH_NOTES: list[dict] = [
     {
         "version": "1.1.0",
         "added": [
+            "Nastavenia aplikácie v Setupe: upozornenia na "
+            "aktualizáciu zapnúť/vypnúť, pri zavretí okna (X) "
+            "nechať appku bežať na pozadí v tray a autostart "
+            "po prihlásení do Windows a tlačidlo Skontrolovať "
+            "aktualizácie na manuálnu kontrolu.",
             "Témy vzhľadu dashboardu: Moderný tmavý, Gaming neón, "
             "Čistý minimalistický a Stream kokpit. Prepneš ich v hlavičke "
             "alebo v Setupe a voľba sa pamätá aj po aktualizácii.",

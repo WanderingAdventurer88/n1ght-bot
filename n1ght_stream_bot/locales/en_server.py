@@ -15,6 +15,15 @@ TRANSLATIONS: dict[str, str] = {
     "🔄 Zmenené": "🔄 Changed",
     "🗑️ Odstránené": "🗑️ Removed",
     # 1.1.0
+    "Nastavenia aplikácie v Setupe: upozornenia na "
+    "aktualizáciu zapnúť/vypnúť, pri zavretí okna (X) "
+    "nechať appku bežať na pozadí v tray a autostart "
+    "po prihlásení do Windows a tlačidlo Skontrolovať "
+    "aktualizácie na manuálnu kontrolu.":
+        "App settings in Setup: turn update notifications on/off, "
+        "keep the app running in the tray when closing the window "
+        "(X), autostart after signing in to Windows, and a Check "
+        "for updates button for a manual check.",
     "Nové číslovanie verzií: táto verzia je 1.1.0, "
     "predchádzajúca vydaná appka je 1.0.0.":
         "New version numbering: this version is 1.1.0, "

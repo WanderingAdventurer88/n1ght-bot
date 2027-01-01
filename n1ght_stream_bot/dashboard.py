@@ -579,6 +579,11 @@ def make_handler(bot: N1ghtStreamBot):
             elif path == "/api/update":
                 state = updater.status()
                 state["autostart"] = desktop.autostart_enabled()
+                app_cfg = load_config().get("app") or {}
+                state["update_notifications"] = \
+                    app_cfg.get("update_notifications", True) is not False
+                state["minimize_to_tray"] = \
+                    app_cfg.get("minimize_to_tray", True) is not False
                 self._json(200, state)
             elif path == "/api/mobile/qr.svg":
                 url = mobile_url(bot)
@@ -642,7 +647,7 @@ def make_handler(bot: N1ghtStreamBot):
                          "/api/kick/start-tunnel", "/api/widgets/settings",
                          "/api/test-command", "/api/update/apply",
                          "/api/discord/test", "/api/discord/refresh",
-                         "/api/app/autostart", "/api/import-settings")
+                         "/api/app/autostart", "/api/app/settings", "/api/import-settings")
                 # V server režime je dashboard vzdialený zámerne a
                 # Setup sa robí cez web – obmedzenie platí pre desktop.
                 and not server_mode())
@@ -764,6 +769,25 @@ def make_handler(bot: N1ghtStreamBot):
                         or self.server
                     threading.Timer(0.5, server.shutdown).start()
                     threading.Timer(0.6, desktop.close_window).start()
+            elif path == "/api/app/settings":
+                cfg = load_config()
+                app_cfg = cfg.setdefault("app", {})
+                if "update_notifications" in data:
+                    app_cfg["update_notifications"] = bool(
+                        data.get("update_notifications"))
+                if "minimize_to_tray" in data:
+                    app_cfg["minimize_to_tray"] = bool(
+                        data.get("minimize_to_tray"))
+                save_config(cfg)
+                desktop.set_minimize_to_tray(
+                    app_cfg.get("minimize_to_tray", True) is not False)
+                self._json(200, {
+                    "ok": True,
+                    "message": "Nastavenia aplikácie uložené.",
+                    "update_notifications":
+                        app_cfg.get("update_notifications", True),
+                    "minimize_to_tray":
+                        app_cfg.get("minimize_to_tray", True)})
             elif path == "/api/app/autostart":
                 ok, message = desktop.set_autostart(
                     bool(data.get("enabled")))

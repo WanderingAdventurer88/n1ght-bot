@@ -111,9 +111,15 @@ def main() -> None:
             serve(bot, port=port)
         else:
             # Plnohodnotná appka: dashboard vo vlákne, natívne okno
-            # v hlavnom vlákne. Zavretie okna = vypnutie appky.
+            # v hlavnom vlákne. X okno minimalizuje do tray (bot
+            # beží na pozadí), ak je to zapnuté v nastaveniach.
+            from n1ght_stream_bot.config import load_config
+            app_cfg = load_config().get("app") or {}
             server = serve_in_thread(bot, port=port)
-            if not desktop.open_window(f"http://127.0.0.1:{port}"):
+            if not desktop.open_window(
+                    f"http://127.0.0.1:{port}",
+                    minimize_to_tray=app_cfg.get(
+                        "minimize_to_tray", True) is not False):
                 webbrowser.open(f"http://127.0.0.1:{port}")
                 server.serve_forever()
             else:

@@ -591,12 +591,17 @@ klikni Importovať, appku zavri a znova otvor. Potom môžeš starý priečinok 
 <input id="import-path" placeholder="Cesta k starému priečinku bota" style="width:100%">
 <div style="margin-top:8px"><button onclick="importSettings()">Importovať nastavenia</button>
 <span class="muted" id="import-msg"></span></div></div>
-<div class="item"><b>🖥️ Aplikácia</b>
+<div class="item"><b>⚙️ Nastavenia aplikácie</b>
 <label class="switch"><input type="checkbox" id="app-autostart"
  onchange="saveAutostart()"> Spustiť N1GHT Bot automaticky po prihlásení do Windows</label>
+<label class="switch"><input type="checkbox" id="app-update-notifications"
+ onchange="saveAppSettings()"> Upozornenia na aktualizáciu (banner, keď je novšia verzia)</label>
+<label class="switch"><input type="checkbox" id="app-minimize-tray"
+ onchange="saveAppSettings()"> Pri zavretí okna (X) nechať appku bežať na pozadí v tray</label>
 <p class="muted">Aktualizácie: appka po štarte sama skontroluje GitHub a ak je
 novšia verzia, hore vyskočí banner s tlačidlom Aktualizovať.
-Nastavenia a body ostanú zachované.</p>
+Nastavenia a body ostanú zachované. Keď appka beží v tray, otvoríš ju
+kliknutím na ikonu N1GHT pri hodinách, tam ju vieš aj ukončiť.</p>
 <p class="muted" id="update-status"></p>
 <button class="ghost" onclick="checkUpdate(true)">Skontrolovať aktualizácie</button></div>
 <div class="item"><b>📱 Ovládanie z mobilu</b>
@@ -987,6 +992,7 @@ async function checkUpdate(manual){
   const u=manual?await (await fetch('/api/update/check',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json()
                 :await (await fetch('/api/update')).json();
   if(u.update_available){
+   if(manual) $('update-status').textContent='Je dostupná nová verzia '+u.latest+'.';
    $('update-version').textContent=u.latest;
    $('update-notes').textContent=(u.notes||'').split('\n')[0];
    $('update-banner').classList.add('show');
@@ -994,6 +1000,9 @@ async function checkUpdate(manual){
    $('update-status').textContent=u.error||('Máš najnovšiu verziu '+u.current+'.');
   }
   if($('app-autostart')) $('app-autostart').checked=!!u.autostart;
+  if($('app-update-notifications')) $('app-update-notifications').checked=u.update_notifications!==false;
+  if($('app-minimize-tray')) $('app-minimize-tray').checked=u.minimize_to_tray!==false;
+  if(u.update_notifications===false && !manual) $('update-banner').classList.remove('show');
  }catch(e){ if(manual) $('update-status').textContent='Kontrola aktualizácií zlyhala.'; }
 }
 async function applyUpdate(){
@@ -1005,6 +1014,12 @@ async function applyUpdate(){
   else btn.textContent='Reštartujem appku…';
  }catch(e){ $('update-notes').textContent='Aktualizácia zlyhala, stará verzia beží ďalej.';
   btn.disabled=false;btn.textContent='Aktualizovať'; }
+}
+async function saveAppSettings(){
+ const r=await (await fetch('/api/app/settings',{method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({update_notifications:$('app-update-notifications').checked,
+   minimize_to_tray:$('app-minimize-tray').checked})})).json();
+ $('update-status').textContent=r.message||'';
 }
 async function saveAutostart(){
  const r=await (await fetch('/api/app/autostart',{method:'POST',headers:{'Content-Type':'application/json'},

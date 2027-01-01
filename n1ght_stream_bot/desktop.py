@@ -16,9 +16,50 @@ log = logging.getLogger("n1ght-stream-bot")
 
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _RUN_NAME = "N1GHT Bot"
+_minimize_to_tray = True
+_tray_icon = None
 
 
-def open_window(url: str) -> bool:
+def set_minimize_to_tray(enabled: bool) -> None:
+    global _minimize_to_tray
+    _minimize_to_tray = bool(enabled)
+
+
+def _start_tray(window) -> bool:
+    """Tray ikona (pystray): Otvoriť / Ukončiť. Bez nej sa okno
+    pri X normálne zavrie, aby používateľ nezostal bez appky."""
+    global _tray_icon
+    if _tray_icon is not None:
+        return True
+    try:
+        import pystray
+        from PIL import Image
+        icon_path = _icon_path()
+        image = Image.open(icon_path) if icon_path else \
+            Image.new("RGBA", (64, 64), (225, 29, 72, 255))
+
+        def _open(icon, item):
+            window.show()
+
+        def _quit(icon, item):
+            icon.stop()
+            window.destroy()
+
+        _tray_icon = pystray.Icon(
+            "N1GHT Bot", image, "N1GHT Bot",
+            menu=pystray.Menu(
+                pystray.MenuItem("Otvoriť N1GHT Bot", _open,
+                                 default=True),
+                pystray.MenuItem("Ukončiť", _quit)))
+        _tray_icon.run_detached()
+        return True
+    except Exception:
+        log.exception("Tray ikona sa nepodarila, X okno zavrie.")
+        _tray_icon = None
+        return False
+
+
+def open_window(url: str, minimize_to_tray: bool = True) -> bool:
     """Otvorí dashboard v natívnom okne; blokuje do zavretia.
 
     Vráti True, ak okno bežalo (a používateľ ho zavrel), inak
@@ -29,10 +70,23 @@ def open_window(url: str) -> bool:
     except ImportError:
         log.info("pywebview chýba, dashboard otvorím v prehliadači.")
         return False
+    set_minimize_to_tray(minimize_to_tray)
     try:
-        webview.create_window(
+        window = webview.create_window(
             "N1GHT Bot", url, width=1280, height=860,
             min_size=(900, 600), background_color="#0a0a0c")
+        def _on_closing():
+            # X = minimalizovať do tray a nechať bota bežať na
+            # pozadí, ak je to zapnuté v Nastaveniach aplikácie.
+            if _minimize_to_tray and _start_tray(window):
+                window.hide()
+                return False
+            return True
+
+        try:
+            window.events.closing += _on_closing
+        except Exception:
+            pass
         # Ikona okna = naše N1GHT logo (static/icon-512.png,
         # v exe balíku cez PyInstaller datas).
         icon = _icon_path()

@@ -41,7 +41,9 @@ DEFAULT_CONFIG: dict = {
     # slovenčina, aby sa existujúcim používateľom nič nezmenilo.
     "app": {"seen_patch_notes_version": "",
             "language": "sk", "bot_language": "same",
-            "theme": "moderny"},
+            "theme": "moderny",
+            "update_notifications": True,
+            "minimize_to_tray": True},
     "platforms": {
         "kick": {"enabled": False, "channel": ""},
         "twitch": {"enabled": False, "channel": ""},

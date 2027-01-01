@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 from . import __version__
-from .config import app_dir
+from .config import app_dir, load_config
 
 log = logging.getLogger("n1ght-stream-bot")
 
@@ -141,13 +141,23 @@ def status() -> dict:
         return dict(_state)
 
 
+def notifications_enabled() -> bool:
+    app = load_config().get("app") or {}
+    return app.get("update_notifications", True) is not False
+
+
 def start_background_checks() -> None:
-    """Kontrola po štarte a potom raz denne (daemon vlákno)."""
+    """Kontrola po štarte a potom raz denne (daemon vlákno).
+
+    Ak sú upozornenia na aktualizáciu vypnuté v Nastaveniach
+    aplikácie, automatická kontrola sa preskočí (ručná kontrola
+    tlačidlom v Setupe funguje stále).
+    """
     def loop() -> None:
-        check_for_update()
         while True:
+            if notifications_enabled():
+                check_for_update()
             time.sleep(CHECK_INTERVAL_SECONDS)
-            check_for_update()
     threading.Thread(target=loop, name="update-check",
                      daemon=True).start()
 
