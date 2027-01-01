@@ -20,6 +20,17 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.1.1",
+        "added": [],
+        "fixed": [
+            "Aktualizácia appky: pomocný skript teraz počká, kým "
+            "sa stará appka úplne vypne, až potom nahradí súbor "
+            "a novú verziu sám znova spustí.",
+        ],
+        "changed": [],
+        "removed": [],
+    },
+    {
         "version": "1.1.0",
         "added": [
             "Nastavenia aplikácie v Setupe: upozornenia na "
@@ -104,6 +115,7 @@ LEGACY_VERSIONS = {
     "2026.12.31.1": (0, 9, 0),
     "2026.12.31.2": (1, 0, 0),
     "2026.12.31.3": (1, 1, 0),
+    "2026.12.31.4": (1, 1, 1),
 }
 
 

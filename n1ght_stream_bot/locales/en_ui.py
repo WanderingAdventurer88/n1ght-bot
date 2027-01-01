@@ -598,6 +598,7 @@ TRANSLATIONS: dict[str, str] = {
     'Tmavomodrý neónový gaming štýl': 'Dark blue neon gaming style',
     'Svetlý a vzdušný dizajn': 'Light and airy design',
     'Gradient sidebar a veľké karty': 'Gradient sidebar and large cards',
+    'Aktualizácia appky: pomocný skript teraz počká, kým sa stará appka úplne vypne, až potom nahradí súbor a novú verziu sám znova spustí.': 'App update: the helper script now waits until the old app fully exits, only then replaces the file and relaunches the new version by itself.',
     'Témy vzhľadu dashboardu: Moderný tmavý, Gaming neón, Čistý minimalistický a Stream kokpit. Prepneš ich v hlavičke alebo v Setupe a voľba sa pamätá aj po aktualizácii.': 'Dashboard appearance themes: Modern dark, Gaming neon, Clean minimal and Stream cockpit. Switch them in the header or in Setup; your choice is remembered after updates too.',
     "🌐": "🌐",
     "🎨": "🎨",

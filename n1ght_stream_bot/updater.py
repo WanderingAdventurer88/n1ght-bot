@@ -54,6 +54,7 @@ LEGACY_VERSIONS = {
     # dátumovo, preto tento release nesie starý tag, hoci appka
     # vnútri je verzia 1.1.0. Ďalšie releasy už idú ako v1.2.0 atď.
     "2026.12.31.3": (1, 1, 0),
+    "2026.12.31.4": (1, 1, 1),
 }
 
 
@@ -197,19 +198,44 @@ def _expected_checksum(release: dict) -> str | None:
 
 _PS_APPLY = r"""
 param([int]$PidToWait, [string]$NewExe, [string]$TargetExe)
-$ErrorActionPreference = 'Stop'
-try { Wait-Process -Id $PidToWait -Timeout 60 } catch {}
+$ErrorActionPreference = 'Continue'
+$logFile = Join-Path (Split-Path $NewExe) 'update.log'
+function Log($msg) { try { Add-Content -Path $logFile -Value ((Get-Date -Format o) + ' ' + $msg) } catch {} }
+Log "Update helper started, waiting for pid $PidToWait"
+try { Wait-Process -Id $PidToWait -Timeout 60 -ErrorAction Stop } catch { Log "Wait-Process: $($_.Exception.Message)" }
+# PyInstaller onefile: rodicovsky bootloader este moze drzat .exe
+# zamknute a port dashboardu moze byt este obsadeny. Cakaj, kym
+# nebezi ziadny proces z cieloveho .exe, az potom kopiruj.
+$deadline = (Get-Date).AddSeconds(90)
+while ((Get-Date) -lt $deadline) {
+    $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $TargetExe } catch { $false } })
+    if ($running.Count -eq 0) { break }
+    Log "Waiting for $($running.Count) app process(es) to exit"
+    Start-Sleep -Milliseconds 500
+}
 Start-Sleep -Milliseconds 500
 $backup = "$TargetExe.bak"
-try {
-    if (Test-Path $backup) { Remove-Item $backup -Force }
-    Copy-Item $TargetExe $backup -Force
-    Copy-Item $NewExe $TargetExe -Force
-} catch {
-    # Nahradenie zlyhalo – vráť zálohu a spusti starú verziu.
-    if (Test-Path $backup) { Copy-Item $backup $TargetExe -Force }
+$copied = $false
+for ($i = 1; $i -le 60 -and -not $copied; $i++) {
+    try {
+        if (Test-Path $backup) { Remove-Item $backup -Force -ErrorAction Stop }
+        Copy-Item $TargetExe $backup -Force -ErrorAction Stop
+        Copy-Item $NewExe $TargetExe -Force -ErrorAction Stop
+        $copied = $true
+        Log "New exe copied on attempt $i"
+    } catch {
+        Log "Copy attempt $i failed: $($_.Exception.Message)"
+        Start-Sleep -Seconds 1
+    }
 }
-Start-Process -FilePath $TargetExe -WorkingDirectory (Split-Path $TargetExe)
+if (-not $copied) {
+    Log "Copy failed, restoring backup"
+    try { if (Test-Path $backup) { Copy-Item $backup $TargetExe -Force } } catch { Log "Restore failed: $($_.Exception.Message)" }
+}
+try {
+    Start-Process -FilePath $TargetExe -WorkingDirectory (Split-Path $TargetExe)
+    Log "App relaunched"
+} catch { Log "Relaunch failed: $($_.Exception.Message)" }
 """
 
 

@@ -38,6 +38,17 @@ class VersionTests(unittest.TestCase):
                                          "2026.12.31.2"))
         self.assertFalse(updater.is_newer("1.0.0", "2026.12.31.2"))
         self.assertFalse(updater.is_newer("1.1.0", "1.1.0"))
+        self.assertEqual(updater.parse_version("v2026.12.31.4"),
+                         (1, 1, 1))
+        self.assertTrue(updater.is_newer("2026.12.31.4",
+                                         "2026.12.31.3"))
+
+    def test_helper_waits_for_all_app_processes(self):
+        # Regresia 1.1.0: helper kopíroval .exe, kým ho ešte držal
+        # PyInstaller bootloader, a nová kópia narazila na bežiacu.
+        self.assertIn("$_.Path -eq $TargetExe", updater._PS_APPLY)
+        self.assertIn("update.log", updater._PS_APPLY)
+        self.assertIn("for ($i = 1; $i -le 60", updater._PS_APPLY)
 
 
 class CheckTests(unittest.TestCase):
