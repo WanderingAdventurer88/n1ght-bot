@@ -117,6 +117,13 @@ def settings_from_config(config: dict | None) -> dict:
     return out
 
 
+def _int_or_none(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 def _error_reason(data: dict) -> str:
     error = (data or {}).get("error") or {}
     errors = error.get("errors") or []
@@ -287,6 +294,34 @@ class YouTubeModule:
             "checking": self._checking,
         }
 
+    def overview_stats(self) -> dict:
+        """Štatistiky videí/kanála do Prehľadu (bez nového volania API).
+
+        Bez pripojenia alebo bez dát vráti prázdny stav, žiadne
+        vymyslené čísla.
+        """
+        videos = list(self._videos)
+        return {
+            "connected": self.connected,
+            "enabled": self.settings()["enabled"],
+            "channel_title": self._channel.get("title", ""),
+            "subscriber_count": self._channel.get("subscriber_count"),
+            "view_count": self._channel.get("view_count"),
+            "video_count": self._channel.get("video_count"),
+            "videos": [{
+                "id": v.get("id", ""), "title": v.get("title", ""),
+                "url": v.get("url", ""),
+                "published_at": v.get("published_at", ""),
+                "view_count": v.get("view_count"),
+                "like_count": v.get("like_count"),
+                "comment_count": v.get("comment_count"),
+            } for v in videos[:5]],
+            "has_data": bool(videos or
+                             self._channel.get("subscriber_count")
+                             is not None),
+            "last_check_at": self._last_check_at,
+        }
+
     # ------------------------------------------------------------ kontrola
     def check_now(self, manual: bool = False) -> dict:
         """Jedna kontrola: kanál, nové videá, komentáre, moderovanie.
@@ -347,7 +382,7 @@ class YouTubeModule:
                 "status": self.status()}
 
     def _fetch_channel(self, errors: list[str]) -> dict:
-        url = (f"{API}/channels?part=snippet,contentDetails,status"
+        url = (f"{API}/channels?part=snippet,contentDetails,status,statistics"
                f"&mine=true")
         status, data = self._call("channels.list", "GET", url)
         if status != 200:
@@ -373,6 +408,12 @@ class YouTubeModule:
                 channel_status.get("longUploadsStatus") or ""),
             "privacy_status": str(
                 channel_status.get("privacyStatus") or ""),
+            "subscriber_count": _int_or_none(
+                (item.get("statistics") or {}).get("subscriberCount")),
+            "view_count": _int_or_none(
+                (item.get("statistics") or {}).get("viewCount")),
+            "video_count": _int_or_none(
+                (item.get("statistics") or {}).get("videoCount")),
         }
         return dict(self._channel)
 
@@ -410,7 +451,7 @@ class YouTubeModule:
             ids = ",".join(v["id"] for v in videos)
             status, data = self._call(
                 "videos.list", "GET",
-                f"{API}/videos?part=status,snippet&id={ids}")
+                f"{API}/videos?part=status,snippet,statistics&id={ids}")
             if status == 200:
                 by_id = {str(i.get("id")): i
                          for i in data.get("items") or []}
@@ -425,6 +466,13 @@ class YouTubeModule:
                         vstatus.get("rejectionReason") or "")
                     video["failure_reason"] = str(
                         vstatus.get("failureReason") or "")
+                    stats = item.get("statistics") or {}
+                    video["view_count"] = _int_or_none(
+                        stats.get("viewCount"))
+                    video["like_count"] = _int_or_none(
+                        stats.get("likeCount"))
+                    video["comment_count"] = _int_or_none(
+                        stats.get("commentCount"))
             else:
                 errors.append(_human_error(status, data))
         self._videos = videos

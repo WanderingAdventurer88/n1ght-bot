@@ -539,10 +539,19 @@ python -m unittest discover -s tests
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
 
-## Patch notes 1.5.0
+## Patch notes 1.6.0
 
 Len nové a zmenené v tejto verzii:
 
 ### ✨ Pridané
 
-- Inštalátor: stiahnutý N1GHT-Bot.exe sa pri prvom spustení opýta, kam appku nainštalovať (disk C, D a podobne), vytvorí priečinok N1GHT Bot, ikonku na ploche a v ponuke Štart a odinštalovanie vo Windows. Portable verzia funguje ďalej, nastavenia zostávajú vedľa exe a aktualizácie jedným kliknutím.
+- Dobrovoľná podpora v Nastaveniach: vlastný Ko-fi alebo Patreon odkaz, predvolene vypnuté a bez účtu.
+- Spätná väzba priamo z appky: odkaz na GitHub issues a export logu bez tokenov a hesiel.
+- Novinky a changelog verejne na GitHube, odkazy v Nastaveniach.
+- TikTok príprava v Pripojení platforiem: nastavenie účtu a odkazy. TikTok nemá oficiálne live-chat API pre botov, skutočné pripojenie treba otestovať naživo.
+- Štatistiky YouTube videí v Prehľade: odberatelia, zobrazenia a posledné videá po pripojení YouTube.
+- Vlastné zvuky a alerty: nahranie a zmazanie vlastného zvuku priamo z dashboardu.
+- Automatický klip pri raide na Twitchi, predvolene vypnutý, treba otestovať naživo.
+- Kontrolný zoznam pri PC v Pripojení platforiem: YouTube, Twitch a ngrok, Discord, Spotify a mobilná aplikácia.
+
+Celá história zmien: [CHANGELOG.md](CHANGELOG.md) a [vydania na GitHube](https://github.com/WanderingAdventurer88/n1ght-bot/releases). Chyby hlás cez [GitHub issues](https://github.com/WanderingAdventurer88/n1ght-bot/issues/new).

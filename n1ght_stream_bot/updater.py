@@ -124,7 +124,18 @@ def parse_release(data: dict) -> dict:
 
 
 def check_for_update(fetch=None) -> dict:
-    """Skontroluje GitHub; výsledok uloží do stavu pre dashboard."""
+    """Skontroluje GitHub; výsledok uloží do stavu pre dashboard.
+
+    Pri MSIX inštalácii z Microsoft Store aktualizácie rieši Store,
+    vlastná aktualizácia sa neponúka.
+    """
+    from .config import is_msix_install
+    if is_msix_install():
+        with _lock:
+            _state.update({"update_available": False,
+                           "error": None,
+                           "checked_at": time.time()})
+        return status()
     global _release_cache
     fetch = fetch or _fetch_json
     try:

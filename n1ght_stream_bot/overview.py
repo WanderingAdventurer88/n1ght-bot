@@ -120,6 +120,14 @@ def build_overview(bot=None, days: int = 30,
         })
     streams.sort(key=lambda r: r["starts_at"], reverse=True)
 
+    youtube_stats = {"connected": False, "has_data": False,
+                     "videos": []}
+    yt = getattr(bot, "youtube_module", None)
+    if yt is not None and hasattr(yt, "overview_stats"):
+        try:
+            youtube_stats = yt.overview_stats()
+        except Exception:
+            pass
     followers = _followers_stats(summary)
     points_stats = _points_stats(balances)
     giveaway_stats = _giveaway_stats(history, days, now)
@@ -128,7 +136,8 @@ def build_overview(bot=None, days: int = 30,
         totals.get("chat_messages") or totals.get("commands")
         or followers["total"] or points_stats["users"]
         or giveaway_stats["total"] or streams
-        or any(events.values()) or outro_counts)
+        or any(events.values()) or outro_counts
+        or youtube_stats.get("has_data"))
     return {
         "days": days,
         "since": summary.get("since"),
@@ -162,4 +171,5 @@ def build_overview(bot=None, days: int = 30,
         "giveaway": giveaway_stats,
         "streams": streams[:8],
         "outro_counts": outro_counts,
+        "youtube": youtube_stats,
     }

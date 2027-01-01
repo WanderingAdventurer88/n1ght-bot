@@ -270,7 +270,7 @@ html[data-layout="kokpit"] .sidebar-brand,html[data-layout="minimal"] .sidebar-b
 <div class="sidebar-status"><h3>Stav platforiem</h3>
 <div id="sidebar-status-list"><div class="status-line">Načítavam…</div></div>
 <div class="status-line muted" id="bot-version"></div>
-<div id="sidebar-widgets"></div></div>
+<div id="sidebar-widgets"></div><div id="sidebar-support"></div></div>
 </aside>
 <main>
 <div class="panel active" id="panel-prehlad">
@@ -384,6 +384,13 @@ vedľa appky, názov súboru bez prípony je názov zvuku. Zoznam pre divákov:
 <div class="row"><div><label>Cooldown medzi zvukmi (s)</label><input type="number" id="sound-cd"></div>
 <div><label>Cooldown na diváka (s)</label><input type="number" id="sound-user-cd"></div></div>
 <div id="sound-list" class="muted"></div>
+<h3>🎧 Vlastné zvuky a alerty</h3>
+<p class="muted">Nahraj vlastný zvuk (.mp3, .wav alebo .ogg, max 10 MB) priamo z appky. Uloží sa do priečinka sounds vedľa appky a diváci ho použijú cez !zvuk názov-súboru.</p>
+<label>Zvukový súbor</label>
+<input type="file" id="sound-file" accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg">
+<div style="margin-top:10px"><button class="ghost" onclick="uploadCustomSound()">⬆️ Nahrať vlastný zvuk</button>
+<span class="muted" id="sound-upload-msg"></span></div>
+<div id="custom-sound-list" class="muted"></div>
 <div style="margin-top:10px"><button class="ghost" onclick="testSound()">▶️ Otestovať zvuk fanfara</button>
 <span id="sound-msg" class="muted"></span></div></section>
 
@@ -399,7 +406,9 @@ bot to v chate zrozumiteľne povie a klip sa robí tlačidlom na stránke.</p>
 <div><label>Kto môže použiť</label><select id="clips-who">
 <option value="everyone">Každý</option><option value="subs">Subovia/členovia + moderátori</option>
 <option value="mods">Len moderátori</option></select></div></div>
-<label class="switch"><input type="checkbox" id="clips-discord"> Posielať odkaz na klip aj na Discord webhook (treba zapnúť aj v Notifikáciách)</label></section>
+<label class="switch"><input type="checkbox" id="clips-discord"> Posielať odkaz na klip aj na Discord webhook (treba zapnúť aj v Notifikáciách)</label>
+<label class="switch"><input type="checkbox" id="clips-auto-raid"> Automatický klip pri raide (len Twitch, treba otestovať naživo)</label>
+<div class="row"><div><label>Automatický klip od počtu divákov raidu</label><input type="number" id="clips-auto-min" min="0"></div><div></div></div></section>
 
 <section class="card"><h2>🔮 Predpovede a ankety</h2>
 <label class="switch"><input type="checkbox" id="pred-enabled"> Zapnuté (!predpoved, !tip, !anketa, !hlas – spúšťa moderátor)</label>
@@ -856,6 +865,25 @@ nevyplňuj – stačí nové. Zmena hesla odhlási všetky prihlásené mobily.<
 <button class="ghost" onclick="logout()">Odhlásiť sa</button>
 <span id="pw-msg" class="muted"></span></div></div>
 </section>
+<section class="card"><h2>💜 Dobrovoľná podpora</h2>
+<p class="muted">Appka je zadarmo. Ak chceš, zapni si tlačidlo podpory s vlastným Ko-fi alebo Patreon odkazom. Predvolene je vypnuté a bez účtu, nič sa samo nenastaví.</p>
+<label class="switch"><input type="checkbox" id="support-enabled"> Tlačidlo podpory zapnuté</label>
+<label>Ko-fi odkaz</label><input id="support-kofi" placeholder="https://ko-fi.com/tvoje-meno">
+<label>Patreon odkaz</label><input id="support-patreon" placeholder="https://www.patreon.com/tvoje-meno">
+<div style="margin-top:10px"><button onclick="saveSupport()">Uložiť podporu</button>
+<span class="muted" id="support-msg"></span></div>
+<div id="support-links" style="margin-top:10px"></div></section>
+<section class="card"><h2>🐞 Spätná väzba a hlásenie chýb</h2>
+<p class="muted">Našiel si chybu alebo máš nápad? Otvor GitHub issues a prilož export logu. Export neobsahuje tokeny ani heslá, citlivé riadky sú skryté.</p>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<a class="button-link" href="https://github.com/WanderingAdventurer88/n1ght-bot/issues/new" target="_blank" rel="noopener">🐞 Nahlásiť chybu na GitHube</a>
+<button class="ghost" onclick="exportFeedback()">⬇️ Stiahnuť export logu</button></div>
+<p class="muted" id="feedback-msg"></p></section>
+<section class="card"><h2>📰 Novinky a changelog</h2>
+<p class="muted">História zmien je v appke nižšie v karte Čo je nové a zároveň verejne na GitHube pre používateľov.</p>
+<div style="display:flex;gap:10px;flex-wrap:wrap">
+<a class="button-link" href="https://github.com/WanderingAdventurer88/n1ght-bot/releases" target="_blank" rel="noopener">📰 Vydania na GitHube</a>
+<a class="button-link" href="https://github.com/WanderingAdventurer88/n1ght-bot/blob/main/CHANGELOG.md" target="_blank" rel="noopener">📜 Changelog</a></div></section>
 <section class="card"><h2>🆕 Čo je nové <span id="patch-notes-card-version"></span></h2>
 <p class="muted">História zmien aplikácie. Po aktualizácii sa okno „Čo je nové“ ukáže raz samo, tu si ho vieš otvoriť kedykoľvek aj s celou históriou.</p>
 <div id="patch-notes-card" class="muted">Načítavam…</div>
@@ -883,6 +911,23 @@ len na tvojom PC v súbore <code>.env</code> vedľa aplikácie, nikam sa neposie
 Spotify widget a Discord modul. Tokeny sa nikdy nezobrazujú.</p>
 <button class="ghost" onclick="loadHealth()">🩺 Skontrolovať pripojenie</button>
 <div id="health-result" style="margin-top:10px"></div></section>
+<section class="card"><h2>🎵 TikTok live</h2>
+<p class="muted">TikTok nemá oficiálne live-chat API pre botov, preto bot zatiaľ nevie čítať ani písať do TikTok live chatu. Tu si pripravíš účet a odkazy; skutočné pripojenie bude možné až s oficiálnym API a treba ho otestovať naživo pri streame.</p>
+<label class="switch"><input type="checkbox" id="tiktok-enabled"> TikTok príprava zapnutá</label>
+<label>TikTok meno (bez @)</label><input id="tiktok-username" placeholder="tvoje.meno">
+<div style="margin-top:10px"><button onclick="saveTikTok()">Uložiť TikTok</button>
+<span class="muted" id="tiktok-msg"></span></div>
+<div id="tiktok-status" class="muted" style="margin-top:10px"></div></section>
+<section class="card"><h2>🖥️ Kontrolný zoznam pri PC</h2>
+<p class="muted">Tieto body treba dokončiť pri počítači a otestovať naživo, appka ich sama nevie overiť:</p>
+<ol>
+<li>YouTube pripojenie: Google projekt, Client ID a Secret, Pripojiť YouTube účtom majiteľa kanála.</li>
+<li>Twitch a ngrok: znova Pripojiť Twitch (povolenie clips:edit) a skontrolovať ngrok doménu a authtoken.</li>
+<li>Discord modul: vlastný bot token, pozvanie na server a testovacia správa.</li>
+<li>Spotify widget: skontrolovať zdroj v OBS a či hrá aktuálna skladba.</li>
+<li>Automatický klip pri raide a TikTok: otestovať až pri živom streame.</li>
+<li>Mobilná aplikácia: pripomenúť a riešiť, keď budeš pri PC.</li>
+</ol></section>
 <section class="card"><h2>🔌 Setup – pripojenie platforiem</h2>
 <p class="muted">Vyplň ID zo svojich developer aplikácií, ulož a klikni Pripojiť.
 Tokeny sa uložia len do súboru <code>.env</code> vedľa aplikácie a samy sa obnovujú.
@@ -1146,6 +1191,8 @@ async function load(){
  $('clips-plats').innerHTML=platChecks('clips-plat',cl.platforms||plats);
  $('clips-cd').value=cl.cooldown_seconds??60;$('clips-who').value=cl.who||'everyone';
  $('clips-discord').checked=!!cl.discord_webhook;
+ $('clips-auto-raid').checked=!!cl.auto_on_raid;
+ $('clips-auto-min').value=cl.auto_min_viewers??10;
  const fso=cfg.shoutout||{};$('follow-so-enabled').checked=fso.follow_enabled!==false;
  $('follow-so-message').value=fso.follow_message||'';
  $('follow-so-cd').value=fso.cooldown_seconds??120;
@@ -1276,7 +1323,9 @@ function collect(){
  cfg.clips={enabled:$('clips-enabled').checked,
   platforms:plats.filter(p=>$('clips-plat-'+p).checked),
   cooldown_seconds:+$('clips-cd').value||0,who:$('clips-who').value,
-  discord_webhook:$('clips-discord').checked};
+  discord_webhook:$('clips-discord').checked,
+  auto_on_raid:$('clips-auto-raid').checked,
+  auto_min_viewers:+$('clips-auto-min').value||0};
  cfg.shoutout={follow_enabled:$('follow-so-enabled').checked,
   follow_message:$('follow-so-message').value.trim(),
   cooldown_seconds:+$('follow-so-cd').value||0,
@@ -2300,6 +2349,70 @@ function dayBars(rows,key,altKey){
   const title=escHtml(r.date+': '+(r[key]||0));
   return `<i style="height:${h}%" title="${title}"></i>`;}).join('')+'</div>';
 }
+
+async function loadSupport(){
+ try{const d=await (await fetch('/api/support')).json();
+  const sup=d.support||{};
+  $('support-enabled').checked=!!sup.enabled;
+  $('support-kofi').value=sup.kofi_url||'';
+  $('support-patreon').value=sup.patreon_url||'';
+  renderSupportLinks(d.links||[]);
+ }catch(e){}
+}
+function renderSupportLinks(links){
+ const html=(links||[]).map(l=>'<a class="button-link" href="'+escHtml(l.url)+'" target="_blank" rel="noopener">💜 '+escHtml(l.name)+'</a>').join(' ');
+ const el=$('support-links');if(el)el.innerHTML=html;
+ const side=$('sidebar-support');
+ if(side)side.innerHTML=links&&links.length?'<div class="status-line">'+html+'</div>':'';
+}
+async function saveSupport(){
+ const r=await (await fetch('/api/support/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:$('support-enabled').checked,kofi_url:$('support-kofi').value.trim(),patreon_url:$('support-patreon').value.trim()})})).json();
+ $('support-msg').textContent=r.message||'';
+ if(r.links)renderSupportLinks(r.links);
+}
+function exportFeedback(){window.location='/api/feedback/export';
+ $('feedback-msg').textContent='Export logu sa sťahuje, prilož ho k hláseniu chyby.';}
+async function loadTikTok(){
+ try{const d=await (await fetch('/api/tiktok')).json();
+  const t=d.tiktok||{};
+  $('tiktok-enabled').checked=!!t.enabled;
+  $('tiktok-username').value=t.username||'';
+  $('tiktok-status').innerHTML=escHtml(t.detail||'')
+   +(t.live_url?' <a href="'+escHtml(t.live_url)+'" target="_blank" rel="noopener">Otvoriť TikTok live</a>':'');
+ }catch(e){}
+}
+async function saveTikTok(){
+ const r=await (await fetch('/api/tiktok/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:$('tiktok-enabled').checked,username:$('tiktok-username').value.trim()})})).json();
+ $('tiktok-msg').textContent=r.message||'';
+ loadTikTok();
+}
+async function loadCustomSounds(){
+ try{const d=await (await fetch('/api/sound-alerts/custom')).json();
+  renderCustomSounds(d.sounds||[]);
+ }catch(e){}
+}
+function renderCustomSounds(sounds){
+ const el=$('custom-sound-list');if(!el)return;
+ el.innerHTML=sounds.length?sounds.map(x=>'<div class="item"><b>🎧 '+escHtml(x.name)+'</b> <span class="muted">'+escHtml(x.file)+' · '+Math.round((x.size||0)/1024)+' kB</span> <button class="ghost" onclick="deleteCustomSound(\''+escHtml(x.name)+'\')">Zmazať</button></div>').join('')
+  :'<p class="muted">Zatiaľ žiadne vlastné zvuky.</p>';
+}
+async function uploadCustomSound(){
+ const file=$('sound-file').files[0];
+ if(!file){$('sound-upload-msg').textContent='Vyber zvukový súbor.';return;}
+ const reader=new FileReader();
+ reader.onload=async()=>{
+  const b64=String(reader.result).split(',')[1]||'';
+  const r=await (await fetch('/api/sound-alerts/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({filename:file.name,data_base64:b64})})).json();
+  $('sound-upload-msg').textContent=r.message||'';
+  if(r.sounds)renderCustomSounds(r.sounds);
+ };
+ reader.readAsDataURL(file);
+}
+async function deleteCustomSound(name){
+ const r=await (await fetch('/api/sound-alerts/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name})})).json();
+ $('sound-upload-msg').textContent=r.message||'';
+ if(r.sounds)renderCustomSounds(r.sounds);
+}
 async function loadOverview(){
  const el=$('overview-result');if(!el)return;
  const days=+$('overview-days').value||30;
@@ -2308,7 +2421,7 @@ async function loadOverview(){
   const k=d.kpi||{};
   if(!d.has_data){
    el.innerHTML='<div class="empty-state"><b>Zatiaľ tu nie sú žiadne štatistiky.</b><br>'
-    +'Keď bot zaznamená správy z chatu, followerov, giveaway alebo si naplánuješ stream v Plánovači, sumár sa ukáže tu. Videá z platforiem appka zatiaľ neťahá.</div>';
+    +'Keď bot zaznamená správy z chatu, followerov, giveaway alebo si naplánuješ stream v Plánovači, sumár sa ukáže tu. Štatistiky YouTube videí sa ukážu po pripojení YouTube a kontrole v kategórii YouTube.</div>';
    return;
   }
   const delta=(k.followers_delta>0?'+':'')+(k.followers_delta||0);
@@ -2360,6 +2473,21 @@ async function loadOverview(){
    html+='<h3>⭐ Najviac bodov</h3>'
     +barChart(top.map(x=>({label:x.user+' ('+x.platform+')',value:x.points})));
   }
+  const yt=d.youtube||{};
+  html+='<h3>▶️ YouTube videá</h3>';
+  if(yt.has_data){
+   html+='<div class="kpi-grid">'
+    +kpiCard('Odberatelia YouTube',yt.subscriber_count??'—',yt.channel_title||'')
+    +kpiCard('Zobrazenia kanála',yt.view_count??'—','spolu')
+    +kpiCard('Videá na kanáli',yt.video_count??'—','spolu')+'</div>';
+   html+=(yt.videos||[]).map(v=>'<div class="item"><b>'+escHtml(v.title||'Video')+'</b> <span class="muted">'
+    +(v.view_count!=null?v.view_count+' zobrazení':'')
+    +(v.like_count!=null?' · '+v.like_count+' páči sa mi':'')
+    +(v.comment_count!=null?' · '+v.comment_count+' komentárov':'')
+    +'</span></div>').join('');
+  }else{
+   html+='<div class="empty-state">YouTube štatistiky zatiaľ nie sú. Pripoj YouTube v Pripojení platforiem a spusti kontrolu v kategórii YouTube.</div>';
+  }
   el.innerHTML=html;
  }catch(e){
   el.innerHTML='<p class="muted">Sumár sa nepodarilo načítať.</p>';
@@ -2402,6 +2530,9 @@ initLanguageSelects();applyTheme(currentTheme);applyLayout(currentLayout);transl
 new MutationObserver(mutations=>{for(const m of mutations){if(m.type==='characterData')trNode(m.target);m.addedNodes&&m.addedNodes.forEach(trNode);}}).observe(document.body,{childList:true,subtree:true,characterData:true});
 loadSetup();
 loadPatchNotes();
+loadSupport();
+loadTikTok();
+loadCustomSounds();
 loadYouTubeModule();
 
 showTab(location.hash.slice(1)||'prehlad');

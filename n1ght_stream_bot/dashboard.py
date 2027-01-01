@@ -19,7 +19,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import (__version__, appearance, auth, desktop, i18n,
+from . import (__version__, appearance, auth, desktop, extras, i18n,
                importer, oauth, patch_notes, platform_status, qr,
                secrets_store, updater)
 from .bot import N1ghtStreamBot
@@ -732,6 +732,33 @@ def make_handler(bot: N1ghtStreamBot):
                     file_path, content_type = found
                     self._send(200, file_path.read_bytes(),
                                content_type)
+            elif path == "/api/support":
+                cfg = load_config()
+                self._json(200, {"ok": True,
+                                 "support": extras.normalize_support(
+                                     cfg.get("support")),
+                                 "links": extras.support_links(cfg),
+                                 "issues_url": extras.ISSUES_URL,
+                                 "releases_url": extras.RELEASES_URL,
+                                 "changelog_url": extras.CHANGELOG_URL})
+            elif path == "/api/tiktok":
+                self._json(200, {"ok": True,
+                                 "tiktok": extras.tiktok_status(
+                                     load_config())})
+            elif path == "/api/sound-alerts/custom":
+                from . import sound_alerts as _sa
+                self._json(200, {"ok": True,
+                                 "sounds": _sa.custom_sound_list()})
+            elif path == "/api/feedback/export":
+                if not self._is_local() and not server_mode():
+                    self._json(403, {"error": "Export sa dá stiahnuť "
+                                              "len lokálne na počítači."})
+                else:
+                    self._send(200, extras.feedback_export(),
+                               "text/plain; charset=utf-8",
+                               {"Content-Disposition":
+                                "attachment; filename="
+                                "n1ght-bot-hlasenie-chyby.txt"})
             elif path == "/api/backup/export":
                 if not self._is_local() and not server_mode():
                     self._json(403, {"error": "Záloha sa dá stiahnuť "
@@ -812,7 +839,10 @@ def make_handler(bot: N1ghtStreamBot):
                          "/api/youtube-module/settings",
                          "/api/youtube-module/check",
                          "/api/youtube-module/moderate",
-                         "/api/youtube-module/delete")
+                         "/api/youtube-module/delete", "/api/support/settings",
+                         "/api/tiktok/settings",
+                         "/api/sound-alerts/upload",
+                         "/api/sound-alerts/delete")
                 # V server režime je dashboard vzdialený zámerne a
                 # Setup sa robí cez web – obmedzenie platí pre desktop.
                 and not server_mode())
@@ -1461,6 +1491,54 @@ def make_handler(bot: N1ghtStreamBot):
                            {"ok": ok, "message": message,
                             "youtube_module":
                             bot.youtube_module.status()})
+            elif path == "/api/support/settings":
+                support = extras.normalize_support(data)
+                if data.get("enabled") and not support["enabled"]:
+                    self._json(400, {"ok": False, "message":
+                                     "Vyplň platný https odkaz na "
+                                     "Ko-fi alebo Patreon."})
+                    return
+                cfg = load_config(); cfg["support"] = support
+                save_config(cfg); bot.reload_config()
+                self._json(200, {"ok": True, "support": support,
+                                 "links": extras.support_links(cfg),
+                                 "message": "Nastavenie podpory uložené."})
+            elif path == "/api/tiktok/settings":
+                tiktok = extras.normalize_tiktok(data)
+                if data.get("username") and not tiktok["username"]:
+                    self._json(400, {"ok": False, "message":
+                                     "TikTok meno môže mať len písmená, "
+                                     "čísla, bodku a podčiarkovník."})
+                    return
+                cfg = load_config(); cfg["tiktok"] = tiktok
+                cfg.setdefault("platforms", {})["tiktok"] = {
+                    "enabled": tiktok["enabled"],
+                    "channel": tiktok["username"]}
+                save_config(cfg); bot.reload_config()
+                self._json(200, {"ok": True,
+                                 "tiktok": extras.tiktok_status(cfg),
+                                 "message": "TikTok nastavenie uložené."})
+            elif path == "/api/sound-alerts/upload":
+                import base64 as _b64
+                from . import sound_alerts as _sa
+                try:
+                    raw = _b64.b64decode(
+                        str(data.get("data_base64") or ""),
+                        validate=True)
+                except Exception:
+                    raw = b""
+                ok, message, name = _sa.save_custom_sound(
+                    str(data.get("filename") or ""), raw)
+                self._json(200 if ok else 400,
+                           {"ok": ok, "message": message, "name": name,
+                            "sounds": _sa.custom_sound_list()})
+            elif path == "/api/sound-alerts/delete":
+                from . import sound_alerts as _sa
+                ok, message = _sa.delete_custom_sound(
+                    str(data.get("name") or ""))
+                self._json(200 if ok else 400,
+                           {"ok": ok, "message": message,
+                            "sounds": _sa.custom_sound_list()})
             elif path == "/api/test-command":
                 from .engine import ChatMessage
                 bot.handle_message(ChatMessage(

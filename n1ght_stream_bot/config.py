@@ -12,14 +12,46 @@ import threading
 from pathlib import Path
 
 
+def _writable(folder: Path) -> bool:
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        probe = folder / ".n1ght-write-test"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def is_msix_install() -> bool:
+    """True pri inštalácii z Microsoft Store (MSIX, WindowsApps)."""
+    if os.environ.get("N1GHT_MSIX") == "1":
+        return True
+    return "windowsapps" in str(
+        Path(sys.executable)).lower().replace("\\", "/")
+
+
 def app_dir() -> Path:
     """Priečinok pre dáta (.env, config.json, points.json).
 
     Pri zabalenom .exe (PyInstaller) je to priečinok vedľa .exe, aby dáta
     prežili reštart; pri spustení zo zdrojákov koreň projektu.
+    Pri MSIX inštalácii z Microsoft Store je priečinok appky len na
+    čítanie, dáta preto idú do %LOCALAPPDATA%\\N1GHT Bot. Rovnako keď
+    priečinok vedľa exe nie je zapisovateľný. N1GHT_DATA_DIR má prednosť.
     """
+    override = os.environ.get("N1GHT_DATA_DIR", "").strip()
+    if override:
+        return Path(override)
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
+        beside = Path(sys.executable).resolve().parent
+        if is_msix_install() or not _writable(beside):
+            local = os.environ.get("LOCALAPPDATA", "").strip()
+            base = Path(local) if local else Path.home() / "AppData" / "Local"
+            data = base / "N1GHT Bot"
+            data.mkdir(parents=True, exist_ok=True)
+            return data
+        return beside
     return Path(__file__).resolve().parent.parent
 
 
@@ -54,6 +86,7 @@ DEFAULT_CONFIG: dict = {
         "kick": {"enabled": False, "channel": ""},
         "twitch": {"enabled": False, "channel": ""},
         "youtube": {"enabled": False, "channel": ""},
+        "tiktok": {"enabled": False, "channel": ""},
     },
     "commands": [
         {"name": "discord", "response": "Pridaj sa na náš Discord! Odkaz nájdeš v popise streamu.",
@@ -196,6 +229,9 @@ DEFAULT_CONFIG: dict = {
         "enabled": True, "platforms": ["kick", "twitch", "youtube"],
         "cooldown_seconds": 60, "who": "everyone",  # everyone|mods|subs
         "discord_webhook": False,
+        # Automatický klip pri raide (len Twitch, treba clips:edit
+        # a živý stream; predvolene vypnuté, otestovať naživo).
+        "auto_on_raid": False, "auto_min_viewers": 10,
     },
     # Cieľ followerov widget (/follower-goal) pre OBS.
     "follower_goal": {
@@ -238,6 +274,13 @@ DEFAULT_CONFIG: dict = {
         "block_links": False,
         "max_videos": 10,
     },
+    # Dobrovoľná podpora (Ko-fi/Patreon): predvolene vypnuté a bez
+    # účtu, používateľ si vyplní vlastné odkazy v Nastaveniach.
+    "support": {"enabled": False, "kofi_url": "",
+                "patreon_url": "", "label": "Podporiť tvorbu"},
+    # TikTok: oficiálne live-chat API pre botov neexistuje, appka
+    # má pripravené len nastavenie účtu a odkazy (pozri extras.py).
+    "tiktok": {"enabled": False, "username": ""},
     "loyalty": {
         "enabled": True, "platforms": ["kick", "twitch", "youtube"],
         "points_per_interval": 10, "interval_minutes": 10,

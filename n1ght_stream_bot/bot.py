@@ -251,6 +251,41 @@ class N1ghtStreamBot:
 
         threading.Thread(target=work, name="clip", daemon=True).start()
 
+    def _maybe_auto_clip(self, platform: str, payload: dict) -> None:
+        """Automatický klip pri raide (len Twitch, predvolene vypnuté).
+
+        Vyžaduje clips:edit a živý stream; bez nich klip nevznikne
+        a dôvod sa zapíše do logu. Treba otestovať naživo.
+        """
+        settings = self.config.get("clips", {})
+        if platform != "twitch" or not settings.get("auto_on_raid"):
+            return
+        viewers = 0
+        for key in ("viewers", "viewer_count", "count"):
+            try:
+                viewers = int(payload.get(key) or 0)
+            except (TypeError, ValueError):
+                viewers = 0
+            if viewers:
+                break
+        if viewers < int(settings.get("auto_min_viewers", 10) or 0):
+            return
+        raider = str((payload.get("from_broadcaster_user_name")
+                      or payload.get("user")
+                      or payload.get("username") or "raid"))
+        msg = ChatMessage(platform="twitch", user=raider,
+                          text="!clip", roles=["moderator"])
+
+        def work():
+            ok, text, url = self.clips.create(msg, settings)
+            self.log(f"[twitch] automatický klip pri raide: "
+                     f"{'ok ' + url if ok else text}")
+            if ok and url:
+                self.adapters["twitch"].send(text)
+
+        threading.Thread(target=work, name="auto-clip",
+                         daemon=True).start()
+
     # ------------------------------------------------------------ udalosti
     def handle_event(self, platform: str, event_type: str, payload: dict) -> None:
         if not self.platform_enabled(platform):
@@ -302,6 +337,7 @@ class N1ghtStreamBot:
                          f"odoslať (pozri Logy vyššie).")
             if notes.get("discord_webhook_enabled"):
                 self._discord_notify(f"🚨 **{platform}** – {raid_text}")
+            self._maybe_auto_clip(platform, payload)
             return
         # Shoutout pri followe s odkazom (Twitch EventSub, Kick
         # webhook). Keď sa pošle, duplicitné poďakovanie nižšie
