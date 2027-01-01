@@ -15,7 +15,13 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
-from importlib import import_module
+
+# Slovníky sa importujú staticky, nie dynamicky cez import_module:
+# PyInstaller dynamický import nevidí a slovník by v .exe chýbal,
+# takže prepnutie jazyka by nič nespravilo (chyba 1.1.0-1.1.3).
+# Nový jazyk: pridaj locales/<kód>.py, import nižšie, záznam
+# do LANGUAGES a do _DICTIONARIES.
+from .locales import en as _en
 
 # Kód jazyka -> názov v jeho vlastnom jazyku (pre prepínač).
 LANGUAGES: dict[str, str] = {
@@ -24,6 +30,10 @@ LANGUAGES: dict[str, str] = {
 }
 
 DEFAULT_LANGUAGE = "sk"
+
+_DICTIONARIES = {
+    "en": _en.TRANSLATIONS,
+}
 
 
 def normalize(language: object) -> str:
@@ -39,11 +49,7 @@ def translations(language: str) -> dict[str, str]:
     code = normalize(language)
     if code == DEFAULT_LANGUAGE:
         return {}
-    try:
-        module = import_module(f".locales.{code}", __package__)
-    except ImportError:
-        return {}
-    data = getattr(module, "TRANSLATIONS", {})
+    data = _DICTIONARIES.get(code, {})
     return dict(data) if isinstance(data, dict) else {}
 
 

@@ -14,6 +14,9 @@ TRANSLATIONS: dict[str, str] = {
     "🛠️ Opravené": "🛠️ Fixed",
     "🔄 Zmenené": "🔄 Changed",
     "🗑️ Odstránené": "🗑️ Removed",
+    # 1.1.4
+    "Prepínanie jazyka: angličtina sa už naozaj prepne. Slovník prekladov chýbal v zabalenej appke, takže prepnutie do angličtiny nič nespravilo.":
+        "Language switching: English now really switches. The translation dictionary was missing from the packaged app, so switching to English did nothing.",
     # 1.1.3
     "Aktualizácia appky: appka si už neponúka vlastnú verziu ako aktualizáciu donekonečna. Prechodové vydania 1.1.0 až 1.1.2 sa správne porovnávajú so sémantickými verziami a od tejto verzie idú aktualizácie normálne.":
         "App updates: the app no longer offers its own version as an update over and over. The transitional 1.1.0 to 1.1.2 releases now compare correctly with semantic versions and updates work normally from this version on.",

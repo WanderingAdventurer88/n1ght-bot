@@ -152,5 +152,25 @@ class DashboardInjectionTest(unittest.TestCase):
         self.assertEqual(dashboard._translate_payload(data, "sk"), data)
 
 
+class BundledDictionaryTest(unittest.TestCase):
+    """Regresia 1.1.0-1.1.3: slovník chýbal v .exe.
+
+    i18n načítaval locales dynamicky cez import_module, čo
+    PyInstaller nevidí, takže v zabalenej appke bol slovník
+    prázdny a prepnutie do angličtiny nič nespravilo.
+    """
+
+    def test_i18n_imports_dictionary_statically(self):
+        source = (ROOT / "n1ght_stream_bot" / "i18n.py").read_text(
+            encoding="utf-8")
+        self.assertNotIn("import_module(", source)
+        self.assertIn("from .locales import en", source)
+        self.assertGreater(len(i18n.translations("en")), 1000)
+
+    def test_spec_bundles_locales(self):
+        spec = (ROOT / "n1ght-bot.spec").read_text(encoding="utf-8")
+        self.assertIn("n1ght_stream_bot.locales.en", spec)
+
+
 if __name__ == "__main__":
     unittest.main()

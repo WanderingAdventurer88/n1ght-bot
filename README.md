@@ -508,6 +508,14 @@ python -m unittest discover -s tests
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
 
+## Patch notes 1.1.4
+
+Len nové a zmenené v tejto verzii:
+
+### 🛠️ Opravené
+
+- Prepínanie jazyka: angličtina sa už naozaj prepne. Slovník prekladov chýbal v zabalenej appke, takže prepnutie do angličtiny nič nespravilo.
+
 ## Patch notes 1.1.3
 
 Len nové a zmenené v tejto verzii:

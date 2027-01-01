@@ -20,6 +20,17 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.1.4",
+        "added": [],
+        "fixed": [
+            "Prepínanie jazyka: angličtina sa už naozaj prepne. "
+            "Slovník prekladov chýbal v zabalenej appke, takže "
+            "prepnutie do angličtiny nič nespravilo.",
+        ],
+        "changed": [],
+        "removed": [],
+    },
+    {
         "version": "1.1.3",
         "added": [],
         "fixed": [
