@@ -50,11 +50,17 @@ _release_cache: dict | None = None
 LEGACY_VERSIONS = {
     "2026.12.31.1": (0, 9, 0),
     "2026.12.31.2": (1, 0, 0),
-    # Prechodový tag: stará appka 1.0.0 (2026.12.31.2) porovnáva
-    # dátumovo, preto tento release nesie starý tag, hoci appka
-    # vnútri je verzia 1.1.0. Ďalšie releasy už idú ako v1.2.0 atď.
+    # Prechodové tagy: stará appka 1.0.0 (2026.12.31.2) porovnávala
+    # dátumovo, preto releasy 1.1.0-1.1.2 niesli staré tagy, hoci
+    # appka vnútri už mala sémantickú verziu. Každý taký tag tu
+    # musí byť namapovaný, inak by sa porovnal ako (2026, 12, 31, x)
+    # a appka by si vlastný release ponúkala ako aktualizáciu
+    # donekonečna (slučka v 1.1.2 s tagom v2026.12.31.6).
+    # Od 1.1.3 idú releasy už normálnymi tagmi v1.1.3, v1.1.4 atď.
     "2026.12.31.3": (1, 1, 0),
     "2026.12.31.4": (1, 1, 1),
+    "2026.12.31.5": (1, 1, 2),
+    "2026.12.31.6": (1, 1, 2),
 }
 
 
@@ -69,6 +75,16 @@ def parse_version(text: str) -> tuple[int, ...]:
         digits = "".join(c for c in chunk if c.isdigit())
         parts.append(int(digits) if digits else 0)
     return tuple(parts) or (0,)
+
+
+def display_version(text: str) -> str:
+    """Verzia na zobrazenie: prechodový tag ukáž ako sémantickú
+    verziu appky vnútri (2026.12.31.6 -> 1.1.2), nie dátum."""
+    text = (text or "").strip().lstrip("vV")
+    legacy = LEGACY_VERSIONS.get(text)
+    if legacy:
+        return ".".join(str(part) for part in legacy)
+    return text
 
 
 def is_newer(latest: str, current: str = __version__) -> bool:
@@ -96,7 +112,7 @@ def parse_release(data: dict) -> dict:
     checksum = assets.get(ASSET_NAME + ".sha256") or {}
     digest = exe.get("digest") or ""
     return {
-        "version": tag.lstrip("vV"),
+        "version": display_version(tag),
         "tag": tag,
         "url": data.get("html_url"),
         "notes": (data.get("body") or "")[:2000],

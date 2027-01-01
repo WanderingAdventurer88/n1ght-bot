@@ -508,6 +508,14 @@ python -m unittest discover -s tests
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
 
+## Patch notes 1.1.3
+
+Len nové a zmenené v tejto verzii:
+
+### 🛠️ Opravené
+
+- Aktualizácia appky: appka si už neponúka vlastnú verziu ako aktualizáciu donekonečna. Prechodové vydania 1.1.0 až 1.1.2 sa správne porovnávajú so sémantickými verziami a od tejto verzie idú aktualizácie normálne.
+
 ## Patch notes 1.1.2
 
 Len nové a zmenené v tejto verzii:

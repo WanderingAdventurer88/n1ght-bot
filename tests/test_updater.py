@@ -43,6 +43,36 @@ class VersionTests(unittest.TestCase):
         self.assertTrue(updater.is_newer("2026.12.31.4",
                                          "2026.12.31.3"))
 
+    def test_transitional_tags_map_to_semver(self):
+        # Regresia 1.1.2: tagy v2026.12.31.5/.6 (verzia 1.1.2)
+        # neboli v mapovaní, porovnali sa ako (2026, 12, 31, 6)
+        # a appka si vlastný release ponúkala donekonečna.
+        self.assertEqual(updater.parse_version("v2026.12.31.5"),
+                         (1, 1, 2))
+        self.assertEqual(updater.parse_version("v2026.12.31.6"),
+                         (1, 1, 2))
+        self.assertFalse(updater.is_newer("2026.12.31.6", "1.1.2"))
+        self.assertFalse(updater.is_newer("2026.12.31.5", "1.1.2"))
+        self.assertFalse(updater.is_newer("2026.12.31.6", "1.1.3"))
+        self.assertTrue(updater.is_newer("2026.12.31.6", "1.1.1"))
+        # Od 1.1.3 normálne semver tagy.
+        self.assertTrue(updater.is_newer("1.1.3", "1.1.2"))
+        self.assertFalse(updater.is_newer("1.1.3", "1.1.3"))
+        self.assertTrue(updater.is_newer("1.1.4", "1.1.3"))
+        # Zobrazenie: prechodový tag ako verzia appky vnútri.
+        self.assertEqual(updater.display_version("v2026.12.31.6"),
+                         "1.1.2")
+        self.assertEqual(updater.display_version("v1.1.3"), "1.1.3")
+
+    def test_own_transitional_release_no_banner(self):
+        # Presný scenár z logu 1.1.2027: aktuálna 1.1.2,
+        # najnovší release tag v2026.12.31.6 = tá istá verzia.
+        state = updater.check_for_update(
+            fetch=lambda url: fake_release("v2026.12.31.6"))
+        # Aktuálna verzia v kóde je už 1.1.3, banner nesmie byť.
+        self.assertFalse(state["update_available"])
+        self.assertEqual(state["latest"], "1.1.2")
+
     def test_helper_waits_for_all_app_processes(self):
         # Regresia 1.1.0: helper kopíroval .exe, kým ho ešte držal
         # PyInstaller bootloader, a nová kópia narazila na bežiacu.
