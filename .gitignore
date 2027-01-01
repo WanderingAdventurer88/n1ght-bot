@@ -19,7 +19,11 @@ build/
 *.zip
 *.ico
 static/icon-*.png
+static/logo.png
 static/icons/*.png
 __pycache__/
 *.pyc
 outro-events.json
+analytics-events.jsonl
+stream-schedule.json
+*.bak

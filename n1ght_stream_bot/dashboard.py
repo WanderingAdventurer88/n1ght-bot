@@ -14,6 +14,7 @@ import inspect
 import json
 import logging
 import math
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
@@ -61,6 +62,17 @@ def normalize_theme(value) -> str:
     return theme if theme in THEMES else "moderny"
 
 
+# Rozloženie dashboardu je nezávislé od témy/farieb: používateľ
+# si vyberie vzhľad (sidebar/kokpit/minimal/gaming) a k nemu
+# ľubovoľnú tému vrátane svetlých.
+LAYOUTS = ("sidebar", "kokpit", "minimal", "gaming")
+
+
+def normalize_layout(value) -> str:
+    layout = str(value or "").strip().lower()
+    return layout if layout in LAYOUTS else "sidebar"
+
+
 def _inject_i18n(html: bytes, config: dict | None = None) -> bytes:
     """Vlož jazyk + slovník do stránky (dashboard aj OBS widgety)."""
     marker = b"<!--N1GHT-I18N-->"
@@ -70,11 +82,19 @@ def _inject_i18n(html: bytes, config: dict | None = None) -> bytes:
     payload = json.dumps(i18n.frontend_payload(cfg),
                          ensure_ascii=False).replace("</", "<\\/")
     theme = normalize_theme((cfg.get("app") or {}).get("theme"))
+    layout = normalize_layout((cfg.get("app") or {}).get("layout"))
+    accent = str((cfg.get("app") or {}).get("accent_color") or "")
+    accent_style = ""
+    if re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
+        accent_style = (f"<style>:root{{--red:{accent};"
+                        f"--accent2:{accent}}}</style>")
     script = (f"<script>window.__N1GHT_I18N__={payload};"
-              f"window.__N1GHT_THEME__={json.dumps(theme)};</script>"
-              .encode())
+              f"window.__N1GHT_THEME__={json.dumps(theme)};"
+              f"window.__N1GHT_LAYOUT__={json.dumps(layout)};</script>"
+              f"{accent_style}").encode()
     html = html.replace(b'<html lang="sk">',
-                        f'<html lang="sk" data-theme="{theme}">'.encode(), 1)
+                        f'<html lang="sk" data-theme="{theme}" '
+                        f'data-layout="{layout}">'.encode(), 1)
     return html.replace(marker, script, 1)
 
 
@@ -83,7 +103,7 @@ def _inject_i18n(html: bytes, config: dict | None = None) -> bytes:
 # a prihlasovacia stránka.
 _PUBLIC_GET = {"/login", "/manifest.webmanifest", "/sw.js",
                "/icon-192.png", "/icon-512.png", "/icon-maskable-512.png",
-               "/favicon.ico"}
+               "/favicon.ico", "/logo.png"}
 _PUBLIC_POST = {"/webhook/kick", "/api/login", "/api/setup-password"}
 _STATIC_TYPES = {
     "/manifest.webmanifest": "application/manifest+json; charset=utf-8",
@@ -92,6 +112,7 @@ _STATIC_TYPES = {
     "/icon-512.png": "image/png",
     "/icon-maskable-512.png": "image/png",
     "/favicon.ico": "image/png",
+    "/logo.png": "image/png",
 }
 
 
@@ -174,6 +195,7 @@ border-radius:9px;padding:15px;cursor:pointer;font-weight:600;font-size:16px;min
 #msg{{color:#f59e0b;font-size:14px;min-height:20px}}
 </style></head><body>
 <form class="card" id="form">
+<img src="/logo.png" alt="N1GHT logo" style="width:96px;height:96px;object-fit:contain">
 <h1>N1GHT <span>Bot</span></h1>
 <p>{intro}</p>
 {fields}
@@ -586,6 +608,69 @@ def make_handler(bot: N1ghtStreamBot):
                 state["minimize_to_tray"] = \
                     app_cfg.get("minimize_to_tray", True) is not False
                 self._json(200, state)
+            elif path == "/api/health":
+                from . import health
+                report = health.health_report(
+                    config=load_config(), tunnel=bot.tunnel)
+                twitch = report.get("twitch") or {}
+                ngrok = report.get("ngrok") or {}
+                discord = report.get("discord") or {}
+                refresh = report.get("refresh") or {}
+                checks = [
+                    {"name": "Twitch token a povolenie na klipy",
+                     "ok": bool(twitch.get("ok")),
+                     "detail": twitch.get("message", ""),
+                     "steps": twitch.get("steps") or []},
+                    {"name": "ngrok tunel",
+                     "ok": bool(ngrok.get("ok")),
+                     "detail": ngrok.get("summary", ""),
+                     "steps": [step for problem
+                               in ngrok.get("problems") or []
+                               for step in problem.get("steps") or []]},
+                    {"name": "Discord modul (self-test bez tokenu)",
+                     "ok": bool(discord.get("ok")),
+                     "detail": discord.get("message", ""),
+                     "steps": discord.get("live_test_steps") or []},
+                ]
+                failed = [name for name, state in refresh.items()
+                          if isinstance(state, dict)
+                          and state.get("failed")]
+                if failed:
+                    checks.append({
+                        "name": "Automatické obnovenie tokenov",
+                        "ok": False,
+                        "detail": ("Obnovenie tokenu zlyhalo pre: "
+                                   + ", ".join(failed)
+                                   + ". Pripoj platformu znova "
+                                     "v Pripojení platforiem."),
+                        "steps": []})
+                self._json(200, {"ok": report.get("ok"),
+                                 "checks": checks,
+                                 "warnings": report.get("warnings")})
+            elif path == "/api/analytics":
+                from . import analytics
+                try:
+                    days = int((parse_qs(parsed.query).get("days")
+                                or ["30"])[0])
+                except ValueError:
+                    days = 30
+                self._json(200, analytics.summary(
+                    days=max(1, min(365, days))))
+            elif path == "/api/scheduler":
+                from . import scheduler
+                self._json(200, {"streams":
+                                 scheduler.list_streams()})
+            elif path == "/api/backup/export":
+                if not self._is_local() and not server_mode():
+                    self._json(403, {"error": "Záloha sa dá stiahnuť "
+                                              "len lokálne na počítači."})
+                else:
+                    from . import backup
+                    self._send(200, backup.export_backup_bytes(),
+                               "application/json; charset=utf-8",
+                               {"Content-Disposition":
+                                "attachment; filename="
+                                + backup.backup_filename()})
             elif path == "/api/mobile/qr.svg":
                 url = mobile_url(bot)
                 if not url:
@@ -683,6 +768,35 @@ def make_handler(bot: N1ghtStreamBot):
                 save_config(cfg)
                 bot.reload_config()
                 self._json(200, {"ok": True, "theme": app["theme"]})
+            elif path == "/api/layout":
+                cfg = load_config()
+                app = cfg.setdefault("app", {})
+                if not isinstance(app, dict):
+                    app = {}
+                    cfg["app"] = app
+                app["layout"] = normalize_layout(data.get("layout"))
+                save_config(cfg)
+                bot.reload_config()
+                self._json(200, {"ok": True, "layout": app["layout"]})
+            elif path == "/api/accent":
+                color = str(data.get("accent_color") or "").strip()
+                if color and not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+                    self._json(400, {"ok": False, "message":
+                                     "Farba musí byť vo formáte #rrggbb."})
+                    return
+                cfg = load_config()
+                app = cfg.setdefault("app", {})
+                if not isinstance(app, dict):
+                    app = {}
+                    cfg["app"] = app
+                app["accent_color"] = color
+                save_config(cfg)
+                bot.reload_config()
+                self._json(200, {"ok": True, "accent_color": color,
+                                 "message": ("Vlastná farba akcentu "
+                                             "uložená." if color else
+                                             "Vlastná farba zrušená, "
+                                             "platí farba témy.")})
             elif path == "/api/logout":
                 self._json(200, {"ok": True}, {"Set-Cookie":
                            auth.cookie_header("", secure=self._cookie_secure(),
@@ -696,7 +810,7 @@ def make_handler(bot: N1ghtStreamBot):
                 stored_app = stored.get("app") or {}
                 data_app = data.setdefault("app", {})
                 if isinstance(data_app, dict):
-                    for key in ("language", "bot_language", "theme"):
+                    for key in ("language", "bot_language", "theme", "accent_color", "layout"):
                         if key not in data_app and key in stored_app:
                             data_app[key] = stored_app[key]
                 stored_seen = patch_notes.seen_version(stored)
@@ -1021,6 +1135,85 @@ def make_handler(bot: N1ghtStreamBot):
                 bot.log(message)
                 self._json(200 if ok else 400,
                            {"ok": ok, "message": message})
+            elif path == "/api/scheduler":
+                from . import scheduler
+                action = str(data.get("action") or "add")
+                try:
+                    if action == "remove":
+                        ok = scheduler.remove_stream(
+                            str(data.get("id") or ""))
+                        message = ("Stream zmazaný z plánovača."
+                                   if ok else "Stream sa nenašiel.")
+                    else:
+                        settings = load_config().get("scheduler") or {}
+                        stream = scheduler.add_stream(
+                            str(data.get("title") or ""),
+                            str(data.get("when") or ""),
+                            offsets=settings.get(
+                                "announce_offsets_minutes") or [60, 15],
+                            message=settings.get("message") or "")
+                        ok = True
+                        message = (f"Stream „{stream['title']}“ "
+                                   f"naplánovaný na "
+                                   f"{stream['starts_at'][:16].replace('T', ' ')}.")
+                except ValueError as exc:
+                    ok, message = False, str(exc)
+                bot.log(message)
+                self._json(200 if ok else 400,
+                           {"ok": ok, "message": message,
+                            "streams": scheduler.list_streams()})
+            elif path == "/api/backup/import":
+                if not self._is_local() and not server_mode():
+                    self._json(403, {"ok": False, "message":
+                                     "Záloha sa dá obnoviť len "
+                                     "lokálne na počítači."})
+                else:
+                    from . import backup
+                    from .config import ROOT
+                    report = backup.import_backup(ROOT, data)
+                    ok = bool(report.get("ok", report.get("imported")))
+                    message = report.get("message") or (
+                        "Záloha obnovená: "
+                        + ", ".join(report.get("imported") or [])
+                        + ". Zavri a znova otvor appku, aby sa "
+                          "obnovené body a nastavenia načítali."
+                        if ok else "Obnova zálohy zlyhala: "
+                        + str(report.get("error") or ""))
+                    if ok:
+                        bot.reload_config()
+                    bot.log(message)
+                    self._json(200 if ok else 400,
+                               {"ok": ok, "message": message,
+                                "report": report})
+            elif path == "/api/demo":
+                from . import health
+                kind = str(data.get("kind") or "")
+                cfg = load_config()
+                if kind == "sound":
+                    result = health.demo_sound_alert(
+                        bot.interactive.sound_alerts)
+                elif kind == "follower-goal":
+                    result = health.demo_follower_goal(cfg)
+                elif kind == "follow-shoutout":
+                    result = health.demo_follow_shoutout(cfg)
+                elif kind == "loyalty":
+                    result = health.demo_loyalty(cfg)
+                elif kind == "discord":
+                    result = health.discord_self_test(config=cfg)
+                    result.setdefault(
+                        "message",
+                        "Discord modul prešiel self-testom bez "
+                        "reálneho tokenu. Živý test: vlož vlastný "
+                        "bot token v kategórii Discord a pošli "
+                        "testovaciu správu."
+                        if result.get("ok") else
+                        "Discord modul self-testom neprešiel, "
+                        "pozri Logy.")
+                else:
+                    result = {"ok": False,
+                              "message": "Neznámy demo test."}
+                bot.log(result.get("message", "Demo test."))
+                self._json(200 if result.get("ok") else 400, result)
             elif path == "/api/test-command":
                 from .engine import ChatMessage
                 bot.handle_message(ChatMessage(

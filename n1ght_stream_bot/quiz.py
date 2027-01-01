@@ -1,4 +1,4 @@
-"""Kvízové otázky pre !kviz (slovenčina aj angličtina, hry + všeobecný prehľad).
+"""Kvízové otázky pre !kviz (sk/en/cs/de/pl/hu, hry + všeobecný prehľad).
 
 Každá otázka: (otázka, [prijateľné odpovede]). Odpovede sa porovnávajú
 bez diakritiky, veľkých písmen a interpunkcie, takže stačí napísať
@@ -237,11 +237,138 @@ QUESTIONS_DE: list[tuple[str, list[str]]] = [
 ]
 
 
+# Polska i węgierska banka (ta sama liczba i kolejność tematów /
+# ugyanannyi kérdés, ugyanabban a sorrendben, mint a szlovák).
+# Przy odpowiedziach z „ł” podajemy też zapis bez znaków
+# diakrytycznych, bo normalize() zamienia „ł” na spację.
+QUESTIONS_PL: list[tuple[str, list[str]]] = [
+    ("Ilu zawodników ma drużyna piłkarska na boisku?",
+     ["11", "jedenascie"]),
+    ("Jakie miasto jest stolicą Francji?", ["paryz"]),
+    ("Ile minut ma godzina?", ["60", "szescdziesiat"]),
+    ("Jak nazywa się największa planeta Układu Słonecznego?",
+     ["jowisz"]),
+    ("Ile boków ma trójkąt?", ["3", "trzy"]),
+    ("Jaki kolor powstaje ze zmieszania niebieskiego i żółtego?",
+     ["zielona", "zielony"]),
+    ("W którym roku ludzie po raz pierwszy wylądowali na Księżycu?",
+     ["1969"]),
+    ("Jak nazywa się najdłuższa rzeka na świecie?", ["nil"]),
+    ("Ile dni ma rok przestępny?", ["366"]),
+    ("Które zwierzę jest największym ssakiem na świecie?",
+     ["płetwal błękitny", "pletwal blekitny", "wieloryb"]),
+    ("Jak nazywa się stolica Słowacji?", ["bratyslawa"]),
+    ("Ile to 7 × 8?", ["56"]),
+    ("Który metal jest ciekły w temperaturze pokojowej?", ["rtec"]),
+    ("Jak nazywa się najwyższy szczyt Słowacji?",
+     ["gerlach", "gerlachovsky stit"]),
+    ("Ilu zawodników tworzy drużynę hokejową na lodzie wraz z bramkarzem?",
+     ["6", "szesc"]),
+    ("W której grze buduje się z klocków i walczy z creeperami?",
+     ["minecraft"]),
+    ("Jak nazywa się główny bohater serii The Legend of Zelda?",
+     ["link"]),
+    ("W której grze włoski hydraulik skacze po grzybach?", ["mario"]),
+    ("Ilu zawodników ma drużyna w Counter-Strike 2 w jednym meczu?",
+     ["5", "piec"]),
+    ("Jak nazywa się mapa w CS2 z dwoma miejscami podłożenia bomby A i B, nazwana od pustyni?",
+     ["dust2", "dust 2"]),
+    ("Która firma stworzyła PlayStation?", ["sony"]),
+    ("Jak nazywa się wirtualna waluta w Fortnite?",
+     ["v-bucks", "vbucks"]),
+    ("W której grze spadasz z samolotu na wyspę ze 100 graczami?",
+     ["fortnite", "pubg"]),
+    ("Jak nazywa się najlepiej sprzedająca się gra wszech czasów?",
+     ["minecraft"]),
+    ("Który Pokémon to żółta elektryczna mysz?", ["pikachu"]),
+    ("Jak nazywa się stolica Japonii?", ["tokio"]),
+    ("Ile kontynentów jest na Ziemi?", ["7", "siedem"]),
+    ("Który narząd pompuje krew w ciele?", ["serce"]),
+    ("Jaki jest wzór chemiczny wody?", ["h2o"]),
+    ("Ile sekund ma minuta?", ["60", "szescdziesiat"]),
+    ("Które zwierzę nazywa się królem zwierząt?", ["lew"]),
+    ("Jak nazywa się najmniejsza planeta Układu Słonecznego?",
+     ["merkury"]),
+    ("W którym mieście stoi wieża Eiffla?", ["paryz"]),
+    ("Ile lat ma wiek?", ["100", "sto"]),
+    ("Jak nazywa się rzeka, która płynie przez Bratysławę?",
+     ["dunaj"]),
+    ("Która gra Rockstara rozgrywa się w Los Santos?",
+     ["gta v", "gta 5", "grand theft auto v", "grand theft auto 5"]),
+    ("Jak nazywa się główny bohater serii God of War?", ["kratos"]),
+    ("Ile rund ma podstawowa walka bokserska o tytuł?",
+     ["12", "dwanascie"]),
+    ("Który sport gra się krążkiem na lodzie?", ["hokej"]),
+    ("Jak nazywa się największy ocean na Ziemi?",
+     ["ocean spokojny", "pacyfik"]),
+]
+
+QUESTIONS_HU: list[tuple[str, list[str]]] = [
+    ("Hány játékosa van egy futballcsapatnak a pályán?",
+     ["11", "tizenegy"]),
+    ("Melyik város Franciaország fővárosa?", ["parizs"]),
+    ("Hány perc van egy órában?", ["60", "hatvan"]),
+    ("Hogy hívják a Naprendszer legnagyobb bolygóját?", ["jupiter"]),
+    ("Hány oldala van egy háromszögnek?", ["3", "harom"]),
+    ("Milyen szín keletkezik a kék és a sárga keverékéből?",
+     ["zold"]),
+    ("Melyik évben szálltak le először emberek a Holdra?", ["1969"]),
+    ("Hogy hívják a világ leghosszabb folyóját?", ["nilus"]),
+    ("Hány napból áll egy szökőév?", ["366"]),
+    ("Melyik állat a világ legnagyobb emlőse?",
+     ["kek balna", "balna"]),
+    ("Hogy hívják Szlovákia fővárosát?", ["pozsony", "bratislava"]),
+    ("Mennyi 7 × 8?", ["56", "otvenhat"]),
+    ("Melyik fém folyékony szobahőmérsékleten?", ["higany"]),
+    ("Hogy hívják Szlovákia legmagasabb csúcsát?",
+     ["gerlachfalvi csucs", "gerlach", "gerlachovsky stit"]),
+    ("Hány játékos alkot egy jégkorongcsapatot a jégen, a kapussal együtt?",
+     ["6", "hat"]),
+    ("Melyik játékban építesz kockákból és harcolsz creeperekkel?",
+     ["minecraft"]),
+    ("Hogy hívják a The Legend of Zelda sorozat főszereplőjét?",
+     ["link"]),
+    ("Melyik játékban ugrál egy olasz vízvezeték-szerelő gombákon?",
+     ["mario"]),
+    ("Hány játékosa van egy Counter-Strike 2 csapatnak egy mérkőzésen?",
+     ["5", "ot"]),
+    ("Hogy hívják azt a CS2 pályát, amelyen két bombalerakó hely van, A és B, és egy sivatagról kapta a nevét?",
+     ["dust2", "dust 2"]),
+    ("Melyik cég készítette a PlayStationt?", ["sony"]),
+    ("Hogy hívják a Fortnite virtuális pénznemét?",
+     ["v-bucks", "vbucks"]),
+    ("Melyik játékban ugrasz ki egy repülőből egy szigetre 100 játékossal?",
+     ["fortnite", "pubg"]),
+    ("Hogy hívják minden idők legkelendőbb játékát?", ["minecraft"]),
+    ("Melyik Pokémon egy sárga elektromos egér?", ["pikachu"]),
+    ("Hogy hívják Japán fővárosát?", ["tokio"]),
+    ("Hány kontinens van a Földön?", ["7", "het"]),
+    ("Melyik szerv pumpálja a vért a testben?", ["sziv"]),
+    ("Mi a víz kémiai képlete?", ["h2o"]),
+    ("Hány másodperc van egy percben?", ["60", "hatvan"]),
+    ("Melyik állatot nevezik az állatok királyának?", ["oroszlán"]),
+    ("Hogy hívják a Naprendszer legkisebb bolygóját?", ["merkur"]),
+    ("Melyik városban áll az Eiffel-torony?", ["parizs"]),
+    ("Hány évből áll egy évszázad?", ["100", "szaz"]),
+    ("Hogy hívják a Pozsonyon átfolyó folyót?", ["duna", "dunaj"]),
+    ("Melyik Rockstar játék játszódik Los Santosban?",
+     ["gta v", "gta 5", "grand theft auto v", "grand theft auto 5"]),
+    ("Hogy hívják a God of War sorozat főszereplőjét?", ["kratos"]),
+    ("Hány menetből áll egy címért folyó bokszmérkőzés?",
+     ["12", "tizenketto"]),
+    ("Melyik sportot játsszák koronggal a jégen?",
+     ["jegkorong", "hoki"]),
+    ("Hogy hívják a Föld legnagyobb óceánját?",
+     ["csendes ocean", "nagy ocean", "pacifikus ocean"]),
+]
+
+
 def questions_for(language: str = "sk") -> list[tuple[str, list[str]]]:
-    """Banka otázok podľa jazyka bota (sk/en/cs/de)."""
+    """Banka otázok podľa jazyka bota (sk/en/cs/de/pl/hu)."""
     code = str(language or "sk").strip().lower().split("-")[0]
     return {"en": QUESTIONS_EN, "cs": QUESTIONS_CS,
-            "de": QUESTIONS_DE}.get(code, QUESTIONS)
+            "de": QUESTIONS_DE, "pl": QUESTIONS_PL,
+            "hu": QUESTIONS_HU}.get(code, QUESTIONS)
 
 
 def normalize(text: str) -> str:

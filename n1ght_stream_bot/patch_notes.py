@@ -20,6 +20,51 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.3.0",
+        "added": [
+            "Diagnostika pripojenia v Pripojení platforiem: "
+            "kontrola Twitch tokenu a povolenia na klipy, "
+            "ngrok tunela, Spotify widgetu a Discord modulu "
+            "s presným postupom opravy.",
+            "Testovací režim bez streamu: zvukové alerty, "
+            "follower goal, follow shoutout, loyalty úrovne "
+            "a Discord modul sa dajú vyskúšať z dashboardu.",
+            "Záloha a obnova nastavení jedným kliknutím "
+            "v Nastaveniach (bez tokenov a hesiel).",
+            "Nová kategória Analytika: diváci, followeri, "
+            "najaktívnejší v chate a najpoužívanejšie príkazy.",
+            "Dva nové jazyky: poľština a maďarčina pre "
+            "dashboard aj správy bota do chatu.",
+            "Vlastná farba akcentu podľa tvojho kanála "
+            "v Nastaveniach, popri ôsmich témach vzhľadu.",
+            "Mobilné rýchle akcie v Prehľade: giveaway, "
+            "anketa a zvuky veľkými tlačidlami.",
+            "Plánovač streamov: oznámenia pred streamom "
+            "do chatu a Discord modulu.",
+            "Naše N1GHT logo v hlavičke, bočnom paneli, "
+            "prihlasovacej stránke a ikonách aplikácie "
+            "vo všetkých rozloženiach a témach.",
+            "Štyri rozloženia aplikácie v Nastaveniach: "
+            "Moderný sidebar, Stream kokpit, Minimalistický "
+            "a Gaming widgety. Rozloženie sa kombinuje "
+            "s každou témou a farbami vrátane svetlých.",
+        ],
+        "fixed": [
+            "Automatické obnovenie Twitch a Kick tokenov "
+            "s jasným upozornením v dashboarde, keď obnova "
+            "zlyhá a treba sa pripojiť znova.",
+            "Spotify widget sa nájde aj vo vnorenom "
+            "priečinku, server.py už nemusí byť priamo "
+            "v nastavenej ceste.",
+        ],
+        "changed": [
+            "Shoutouty a uvítania: minimálny počet divákov "
+            "raidu, cooldown na raidera a stíšenie "
+            "individuálnych uvítaní po raide.",
+        ],
+        "removed": [],
+    },
+    {
         "version": "1.2.0",
         "added": [
             "Nová kategória Nastavenia: jazyk, téma vzhľadu, "

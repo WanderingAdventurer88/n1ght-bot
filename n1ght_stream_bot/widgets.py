@@ -65,6 +65,65 @@ def _normalize_dir_name(name: str) -> str:
     return "".join(ch for ch in name.lower() if ch.isalnum())
 
 
+# Ako hlboko pod kandidátnym priečinkom sa hľadá server.py.
+# Rozbalený zip často vytvorí dvojitý priečinok
+# (spotify-widget/spotify-widget/server.py) – bez rekurzie widget
+# hlásil „nenašiel sa“, hoci na disku bol.
+MAX_SEARCH_DEPTH = 3
+_SKIP_DIRS = {"__pycache__", "node_modules", ".venv", "venv", ".git"}
+
+
+def find_script_dir(root: Path, script: str,
+                    dir_names: list[str] | None = None,
+                    max_depth: int = MAX_SEARCH_DEPTH) -> Path | None:
+    """Priečinok obsahujúci ``script`` v ``root`` alebo vnorený pod ním.
+
+    Hľadá do ``max_depth`` úrovní pod rootom (root/server.py je
+    hĺbka 0). Pri viacerých nálezoch vyhráva najplytší, potom
+    priečinok s názvom widgetu, potom ten s config.json (skutočný
+    priečinok widgetu, nie náhodný server.py). Symlinky sa
+    nenasledujú, skryté a pomocné priečinky sa preskakujú.
+    """
+    root = Path(root)
+    if (root / script).is_file():
+        return root
+    if not root.is_dir():
+        return None
+    wanted = {_normalize_dir_name(name) for name in (dir_names or [])}
+    found: list[tuple[int, int, int, str, Path]] = []
+    # BFS po úrovniach, aby poradie nezáviselo od poradia na disku.
+    level = [root]
+    for depth in range(1, max_depth + 1):
+        next_level: list[Path] = []
+        for parent in level:
+            try:
+                children = sorted(parent.iterdir(),
+                                  key=lambda p: p.name.lower())
+            except OSError:
+                continue
+            for child in children:
+                if child.is_symlink() or not child.is_dir():
+                    continue
+                if child.name.startswith(".") or \
+                        child.name.lower() in _SKIP_DIRS:
+                    continue
+                next_level.append(child)
+                if (child / script).is_file():
+                    found.append((
+                        depth,
+                        0 if _normalize_dir_name(child.name) in wanted
+                        else 1,
+                        0 if (child / "config.json").is_file() else 1,
+                        str(child).lower(), child))
+        level = next_level
+        if not level:
+            break
+    if not found:
+        return None
+    found.sort(key=lambda item: item[:4])
+    return found[0][4]
+
+
 class _WidgetState:
     def __init__(self):
         self.process: subprocess.Popen | None = None
@@ -110,28 +169,36 @@ class WidgetManager:
         return all_settings.get(widget_id, {}) or {}
 
     def find_dir(self, widget_id: str) -> Path | None:
-        """Priečinok widgetu: vlastná cesta z dashboardu, inak automaticky."""
+        """Priečinok widgetu: vlastná cesta z dashboardu, inak automaticky.
+
+        Vo všetkých kandidátoch sa ``server.py`` hľadá aj vo
+        vnorených priečinkoch (do MAX_SEARCH_DEPTH úrovní) – typicky
+        po rozbalení zipu vznikne spotify-widget/spotify-widget/
+        server.py a nastavená cesta ukazuje na vonkajší priečinok.
+        Priame nálezy majú prednosť pred vnorenými.
+        """
         definition = self.definitions[widget_id]
         script = definition["script"]
+        dir_names = definition["dir_names"]
         custom = str(self.settings(widget_id).get("path", "")).strip()
         if custom:
             path = Path(custom).expanduser()
             if path.is_file() and path.name == script:
                 return path.parent
-            if (path / script).is_file():
-                return path
+            found = find_script_dir(path, script, dir_names)
+            if found is not None:
+                return found
             # Neplatná vlastná cesta (napr. priečinok sa presunul)
             # nesmie widget úplne zablokovať – skús automatické
             # hľadanie, akoby cesta nastavená nebola.
         candidates: list[Path] = []
-        for name in definition["dir_names"]:
+        for name in dir_names:
             candidates.append(self.base_dir.parent / name)   # vedľa bota
             candidates.append(self.base_dir / name)          # vnútri bota
         # Sken súrodencov aj obsahu bota: názov priečinka sa môže líšiť
         # medzerou/pomlčkou/veľkosťou písmen („spotify widget“,
         # „Spotify Widget“…), porovnávame normalizovane.
-        wanted = {_normalize_dir_name(name)
-                  for name in definition["dir_names"]}
+        wanted = {_normalize_dir_name(name) for name in dir_names}
         for parent in (self.base_dir.parent, self.base_dir):
             try:
                 children = sorted(parent.iterdir())
@@ -142,22 +209,43 @@ class WidgetManager:
                         _normalize_dir_name(child.name) in wanted:
                     candidates.append(child)
         candidates.append(self.base_dir)                     # rozbalené do bota
+        # Najprv priame nálezy vo všetkých kandidátoch, až potom
+        # vnorené – inak by vnorená kópia v prvom kandidátovi
+        # vyhrala nad správnym priamym priečinkom v ďalšom.
         for candidate in candidates:
             if (candidate / script).is_file():
                 return candidate
+        # Vnorené hľadanie len v priečinkoch widgetu, nie v celom
+        # priečinku bota (posledný kandidát) – tam by sa mohol
+        # nájsť cudzí server.py.
+        for candidate in candidates[:-1]:
+            found = find_script_dir(candidate, script, dir_names)
+            if found is not None:
+                return found
         return None
 
     def _not_found_message(self, widget_id: str) -> str:
         definition = self.definitions[widget_id]
+        script = definition["script"]
         custom = str(self.settings(widget_id).get("path", "")).strip()
+        expected = (f"Vnútri má byť súbor {script} (napr. "
+                    f"{definition['dir_names'][0]}\\{script}); "
+                    f"hľadal som aj vo vnorených priečinkoch do "
+                    f"{MAX_SEARCH_DEPTH} úrovní, takže dvojitý "
+                    f"priečinok po rozbalení zipu nevadí.")
         if custom:
-            return (f"{definition['name']}: nastavená cesta „{custom}“ "
-                    f"neobsahuje {definition['script']}. Oprav ju v dashboarde "
-                    f"v kategórii 🧩 Widgety.")
+            return (f"{definition['name']}: v nastavenej ceste "
+                    f"„{custom}“ sa {script} nenašiel. {expected} "
+                    f"Skontroluj, či cesta ukazuje na priečinok "
+                    f"widgetu (alebo jeho nadradený priečinok), "
+                    f"a oprav ju v dashboarde v kategórii 🧩 Widgety. "
+                    f"Ak widget nemáš stiahnutý, stiahni ho a rozbaľ "
+                    f"vedľa priečinka bota.")
         names = " / ".join(definition["dir_names"])
-        return (f"{definition['name']} sa nenašiel – priečinok {names} má byť "
-                f"vedľa priečinka bota (alebo cestu nastav v dashboarde "
-                f"v kategórii 🧩 Widgety).")
+        return (f"{definition['name']} sa nenašiel – priečinok {names} "
+                f"má byť vedľa priečinka bota. {expected} Alebo "
+                f"nastav cestu k priečinku widgetu v dashboarde "
+                f"v kategórii 🧩 Widgety.")
 
     # ------------------------------------------------------------ detekcia
     def _probe(self, widget_id: str, use_cache: bool = True) -> bool:

@@ -41,7 +41,7 @@ DEFAULT_CONFIG: dict = {
     # slovenčina, aby sa existujúcim používateľom nič nezmenilo.
     "app": {"seen_patch_notes_version": "",
             "language": "sk", "bot_language": "same",
-            "theme": "moderny",
+            "theme": "moderny", "accent_color": "", "layout": "sidebar",
             "update_notifications": True,
             "minimize_to_tray": True},
     "platforms": {
@@ -112,12 +112,18 @@ DEFAULT_CONFIG: dict = {
         "enabled": True,
         "message": "Vitaj v N1GHT komunite, @{user}! 🌙",
         "cooldown_seconds": 30,
+        # Po raide sa individuálne uvítania na chvíľu stíšia, aby
+        # chat nezaplavili desiatky správ; raid shoutout privíta
+        # všetkých naraz. 0 = vypnuté.
+        "raid_quiet_seconds": 120,
     },
     # Automatický shoutout pri raide (Twitch EventSub channel.raid;
     # Kick oficiálny raid webhook nemá). {user} = raider,
     # {viewers} = počet divákov, {url} = odkaz na jeho kanál.
     "raid_shoutout": {
         "enabled": True,
+        "min_viewers": 1,
+        "cooldown_seconds": 300,
         "message": ("🚨 RAID! Ďakujeme @{user} za raid "
                     "s {viewers} divákmi! Choďte ho podporiť: "
                     "{url} 🔥"),
@@ -191,6 +197,17 @@ DEFAULT_CONFIG: dict = {
     },
     # Loyalty: body za aktívnu účasť v chate (platformy zoznam
     # divákov botovi nedávajú, preto sa počíta aktivita v chate).
+    # Analytika streamu (kategória 📈 Analytika): počty správ,
+    # príkazov, followerov a divákov sa ukladajú lokálne.
+    "analytics": {"enabled": True, "retention_days": 90},
+    # Plánovač streamov (kategória 🗓️ Plánovač): oznámenia pred
+    # streamom do chatu a Discord modulu.
+    "scheduler": {
+        "enabled": True,
+        "announce_offsets_minutes": [60, 15],
+        "chat_enabled": True, "discord_enabled": True,
+        "message": "🔴 O {minutes} min začína stream: {title}!",
+    },
     "loyalty": {
         "enabled": True, "platforms": ["kick", "twitch", "youtube"],
         "points_per_interval": 10, "interval_minutes": 10,

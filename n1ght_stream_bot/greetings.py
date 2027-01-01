@@ -68,6 +68,7 @@ class CommunityGreeter:
         self._recent_raids: dict[tuple[str, str], float] = {}
         self._last_follow_shoutout: dict[str, float] = {}
         self._follow_shoutout_users: dict[tuple[str, str], float] = {}
+        self._last_raid_at: dict[str, float] = {}
 
     # ------------------------------------------------------------ súbor
     def _load(self) -> set[tuple[str, str]]:
@@ -131,6 +132,11 @@ class CommunityGreeter:
                 pass  # uvítanie nesmie zhodiť spracovanie chatu
             if not settings.get("enabled", True):
                 return None
+            quiet = max(0.0, float(
+                settings.get("raid_quiet_seconds", 0) or 0))
+            if quiet and now - self._last_raid_at.get(
+                    key[0], -1e18) < quiet:
+                return None
             cooldown = max(0.0, float(
                 settings.get("cooldown_seconds", 30) or 0))
             last = self._last_welcome_at.get(key[0], -1e18)
@@ -164,13 +170,24 @@ class CommunityGreeter:
         if not parsed:
             return None
         now = time.monotonic() if now is None else now
+        try:
+            viewers = int(parsed["viewers"] or 0)
+        except (TypeError, ValueError):
+            viewers = 0
+        min_viewers = max(0, int(settings.get("min_viewers", 1) or 0))
+        if viewers and viewers < min_viewers:
+            return None
         key = (platform.lower(), _norm(parsed["login"]
                                         or parsed["user"]))
+        cooldown = max(120.0, float(
+            settings.get("cooldown_seconds", 300) or 0))
         with self._lock:
-            # EventSub/webhook duplikát toho istého raidu ignoruj.
-            if now - self._recent_raids.get(key, -1e18) < 120:
+            # EventSub/webhook duplikát aj opakovaný raid toho
+            # istého raidera v cooldown okne ignoruj.
+            if now - self._recent_raids.get(key, -1e18) < cooldown:
                 return None
             self._recent_raids[key] = now
+            self._last_raid_at[platform.lower()] = now
         template = str(settings.get("message")
                        or DEFAULT_RAID_MESSAGE)
         template = translate_message(template, _resolve_language(

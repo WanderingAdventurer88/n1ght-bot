@@ -21,6 +21,7 @@ from urllib.parse import urlencode, urlparse
 from .config import env
 from .engine import ChatMessage
 from .http_util import request_json
+from .oauth import refresh_if_stale, refresh_status
 
 log = logging.getLogger("n1ght-stream-bot")
 
@@ -55,6 +56,48 @@ def _tier_role(badge: dict, *texts) -> str | None:
             if 1 <= tier <= 3:
                 return f"tier{tier}"
     return None
+
+
+_TOKEN_ENV = {"kick": "KICK_ACCESS_TOKEN",
+              "twitch": "TWITCH_ACCESS_TOKEN",
+              "youtube": "YOUTUBE_ACCESS_TOKEN"}
+
+
+def _api_request(platform: str, method: str, url: str,
+                 headers: dict | None = None,
+                 body: dict | None = None) -> tuple[int, dict]:
+    """API volanie s automatickým refreshom tokenu po HTTP 401.
+
+    Access tokeny vypršia aj mimo plánovaného refreshu (revoknutie,
+    zmena hesla, scope…) a bez tohto opakovania by príkazy ticho
+    zlyhávali s 401 Invalid OAuth token až do reštartu. Po 401 sa
+    token raz obnoví cez refresh token (oauth.refresh_if_stale,
+    nové tokeny sa uložia cez secrets_store) a požiadavka sa raz
+    zopakuje. Keď refresh zlyhá, pôvodná 401 odpoveď sa vráti
+    volajúcemu a stav „refresh zlyhal“ vidno v statuse adaptéra
+    aj v oauth.refresh_status() pre dashboard upozornenie.
+    """
+    kwargs: dict = {}
+    if headers is not None:
+        kwargs["headers"] = headers
+    if body is not None:
+        kwargs["body"] = body
+    token = env(_TOKEN_ENV[platform])
+    status, data = request_json(method, url, token=token, **kwargs)
+    if status == 401 and token and refresh_if_stale(platform, token):
+        status, data = request_json(
+            method, url,
+            token=env(_TOKEN_ENV[platform]) or token, **kwargs)
+    return status, data
+
+
+def _refresh_failed_hint(platform: str) -> str:
+    """Upozornenie do statusu, keď automatický refresh tokenu zlyhal."""
+    if refresh_status(platform).get("failed"):
+        label = platform.capitalize()
+        return (f"refresh {label} tokenu zlyhal – znova klikni "
+                f"Pripojiť {label} v Setupe")
+    return ""
 
 
 # ---------------------------------------------------------------- Kick
@@ -104,9 +147,9 @@ class KickAdapter:
             return self._resolved_broadcaster_id
         slug = self._slug()
         if self.token and slug:
-            status, data = request_json(
-                "GET", f"{self.API}/channels?{urlencode({'slug': slug})}",
-                token=self.token)
+            status, data = _api_request(
+                "kick", "GET",
+                f"{self.API}/channels?{urlencode({'slug': slug})}")
             for item in data.get("data") or []:
                 if isinstance(item, dict) and item.get("broadcaster_user_id"):
                     resolved = str(item["broadcaster_user_id"])
@@ -131,6 +174,9 @@ class KickAdapter:
 
     @property
     def status(self) -> str:
+        hint = _refresh_failed_hint("kick")
+        if hint:
+            return hint
         if not self.token:
             return "nepripojený – vyplň Setup a klikni Pripojiť Kick"
         if not env("KICK_PUBLIC_URL"):
@@ -153,8 +199,8 @@ class KickAdapter:
             return False
         body = {"content": text, "type": "user",
                 "broadcaster_user_id": int(broadcaster_id)}
-        status, data = request_json("POST", f"{self.API}/chat",
-                                    token=self.token, body=body)
+        status, data = _api_request("kick", "POST", f"{self.API}/chat",
+                                    body=body)
         payload = data.get("data") if isinstance(data.get("data"), dict) else {}
         is_sent = payload.get("is_sent")
         if status in (200, 201, 204) and is_sent is not False:
@@ -175,8 +221,8 @@ class KickAdapter:
         broadcaster_id = self.resolve_broadcaster_id()
         query = (f"?broadcaster_user_id={broadcaster_id}"
                  if broadcaster_id.isdigit() else "")
-        status, data = request_json("DELETE", f"{self.API}/chat/{message_id}{query}",
-                                    token=self.token)
+        status, data = _api_request(
+            "kick", "DELETE", f"{self.API}/chat/{message_id}{query}")
         if status not in (200, 204):
             self._log(f"[kick] zmazanie správy zlyhalo: HTTP {status}, "
                       f"odpoveď Kick API: {str(data.get('message', ''))[:200]}")
@@ -187,7 +233,7 @@ class KickAdapter:
         broadcaster_id = self.resolve_broadcaster_id()
         if not self.token or not user_id or not broadcaster_id.isdigit():
             return False
-        status, _ = request_json("POST", f"{self.API}/moderation/bans", token=self.token, body={
+        status, _ = _api_request("kick", "POST", f"{self.API}/moderation/bans", body={
             "broadcaster_user_id": int(broadcaster_id), "user_id": int(user_id),
             "duration": max(1, seconds // 60), "reason": reason})
         return status in (200, 201, 204)
@@ -429,6 +475,9 @@ class TwitchAdapter:
 
     @property
     def status(self) -> str:
+        hint = _refresh_failed_hint("twitch")
+        if hint and not (self._connected and self._chat_subscribed):
+            return hint
         if self._connected and self._chat_subscribed:
             return "pripojený (EventSub, chat beží)"
         if self._connected:
@@ -455,8 +504,7 @@ class TwitchAdapter:
             return False
         values: dict[str, str] = {}
         # ID bota = vlastník tokenu (pripojený bot účet).
-        status, data = request_json("GET", f"{self.HELIX}/users",
-                                    token=self.token,
+        status, data = _api_request("twitch", "GET", f"{self.HELIX}/users",
                                     headers=self._headers())
         users = data.get("data") or []
         if status == 200 and users and users[0].get("id"):
@@ -471,9 +519,10 @@ class TwitchAdapter:
                       f"Skús znova Pripojiť Twitch v Setupe.")
         # ID kanála podľa názvu z configu (streamer), nie podľa bota.
         slug = self._slug()
-        status, data = request_json(
-            "GET", f"{self.HELIX}/users?{urlencode({'login': slug})}",
-            token=self.token, headers=self._headers())
+        status, data = _api_request(
+            "twitch", "GET",
+            f"{self.HELIX}/users?{urlencode({'login': slug})}",
+            headers=self._headers())
         users = data.get("data") or []
         if status == 200 and users and users[0].get("id"):
             broadcaster_id = str(users[0]["id"])
@@ -506,8 +555,8 @@ class TwitchAdapter:
             self._log("[twitch] správa neodoslaná – nepoznám ID kanála "
                       f"{self._slug()} alebo ID bota. Pozri Logy vyššie.")
             return False
-        status, data = request_json(
-            "POST", f"{self.HELIX}/chat/messages", token=self.token,
+        status, data = _api_request(
+            "twitch", "POST", f"{self.HELIX}/chat/messages",
             headers=self._headers(), body={
                 "broadcaster_id": self.broadcaster_id,
                 "sender_id": self.bot_id, "message": text})
@@ -533,7 +582,7 @@ class TwitchAdapter:
         self.resolve_ids()
         url = (f"{self.HELIX}/moderation/chat?broadcaster_id={self.broadcaster_id}"
                f"&moderator_id={self.bot_id}&message_id={message_id}")
-        status, data = request_json("DELETE", url, token=self.token,
+        status, data = _api_request("twitch", "DELETE", url,
                                     headers=self._headers())
         if status != 204:
             self._log(f"[twitch] zmazanie správy zlyhalo: HTTP {status}, "
@@ -545,8 +594,8 @@ class TwitchAdapter:
             return False
         self.resolve_ids()
         url = f"{self.HELIX}/moderation/bans?broadcaster_id={self.broadcaster_id}&moderator_id={self.bot_id}"
-        status, data = request_json(
-            "POST", url, token=self.token, headers=self._headers(),
+        status, data = _api_request(
+            "twitch", "POST", url, headers=self._headers(),
             body={"data": {"user_id": user_id, "duration": seconds,
                            "reason": reason}})
         if status != 200:
@@ -664,9 +713,9 @@ class TwitchAdapter:
             ("channel.raid", "1",
              {"to_broadcaster_user_id": self.broadcaster_id}, False),
         ]:
-            status, data = request_json(
-                "POST", f"{self.HELIX}/eventsub/subscriptions",
-                token=self.token, headers=self._headers(), body={
+            status, data = _api_request(
+                "twitch", "POST", f"{self.HELIX}/eventsub/subscriptions",
+                headers=self._headers(), body={
                     "type": sub_type, "version": version,
                     "condition": condition,
                     "transport": {"method": "websocket",
@@ -734,6 +783,9 @@ class YouTubeAdapter:
 
     @property
     def status(self) -> str:
+        hint = _refresh_failed_hint("youtube")
+        if hint:
+            return hint
         if not self.token:
             return "nepripojený – vyplň Setup a klikni Pripojiť YouTube"
         if not self.live_chat_id:
@@ -742,9 +794,9 @@ class YouTubeAdapter:
 
     def find_live_chat_id(self) -> str:
         """Nájde liveChatId aktívneho vysielania cez liveBroadcasts.list."""
-        status, data = request_json(
-            "GET", f"{self.API}/liveBroadcasts?part=snippet&broadcastStatus=active&broadcastType=all",
-            token=self.token)
+        status, data = _api_request(
+            "youtube", "GET",
+            f"{self.API}/liveBroadcasts?part=snippet&broadcastStatus=active&broadcastType=all")
         self.quota_used += 1
         if status != 200:
             return ""
@@ -759,8 +811,8 @@ class YouTubeAdapter:
             self._log("[youtube] správa neodoslaná – chýba token "
                       "alebo nebeží livestream.")
             return False
-        status, _ = request_json("POST", f"{self.API}/liveChat/messages?part=snippet",
-                                 token=self.token, body={"snippet": {
+        status, _ = _api_request("youtube", "POST", f"{self.API}/liveChat/messages?part=snippet",
+                                 body={"snippet": {
                                      "liveChatId": self.live_chat_id, "type": "textMessageEvent",
                                      "textMessageDetails": {"messageText": text}}})
         self.quota_used += 5
@@ -769,7 +821,7 @@ class YouTubeAdapter:
     def delete_message(self, message_id: str) -> bool:
         if not self.token or not message_id:
             return False
-        status, _ = request_json("DELETE", f"{self.API}/liveChat/messages?id={message_id}", token=self.token)
+        status, _ = _api_request("youtube", "DELETE", f"{self.API}/liveChat/messages?id={message_id}")
         self.quota_used += 50
         return status == 204
 
@@ -777,7 +829,7 @@ class YouTubeAdapter:
         # YouTube: liveChat/bans insert (dočasný ban max 300 s)
         if not self.token or not user_id or not self.live_chat_id:
             return False
-        status, _ = request_json("POST", f"{self.API}/liveChat/bans?part=snippet", token=self.token, body={
+        status, _ = _api_request("youtube", "POST", f"{self.API}/liveChat/bans?part=snippet", body={
             "snippet": {"liveChatId": self.live_chat_id, "type": "temporary",
                         "banDurationSeconds": min(seconds, 300),
                         "bannedUserDetails": {"channelId": user_id}}})
@@ -807,7 +859,7 @@ class YouTubeAdapter:
                    f"&part=snippet,authorDetails&maxResults=200")
             if page_token:
                 url += f"&pageToken={page_token}"
-            status, data = request_json("GET", url, token=self.token)
+            status, data = _api_request("youtube", "GET", url)
             self.quota_used += 5
             if status != 200:
                 if status in (403, 404):  # chat skončil / stream sa reštartoval

@@ -62,6 +62,9 @@ def main() -> None:
     for size, name in ((192, "icon-192.png"), (512, "icon-512.png"),
                        (512, "icon-maskable-512.png")):
         logo(size).save(static / name)
+    # Priehľadné logo pre hlavičku a bočný panel dashboardu.
+    Image.open(io.BytesIO(base64.b64decode(
+        LOGO_PNG_B64))).convert("RGBA").save(static / "logo.png")
     logo(256).save(ROOT / "n1ght-bot.ico",
                    sizes=[(16, 16), (24, 24), (32, 32), (48, 48),
                           (64, 64), (128, 128), (256, 256)])

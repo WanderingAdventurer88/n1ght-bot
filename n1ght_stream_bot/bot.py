@@ -7,6 +7,7 @@ import threading
 import time
 from collections import deque
 
+from . import analytics, scheduler
 from .adapters import KickAdapter, TwitchAdapter, YouTubeAdapter
 from .clips import ClipService
 from .discord_module import DiscordModule
@@ -55,6 +56,7 @@ class N1ghtStreamBot:
         self.follower_goal = FollowerGoal(lambda: self.config)
         self._rebuild_engines()
         self._threads: list[threading.Thread] = []
+        self._analytics_ticks = 0
         self._stop = threading.Event()
         self.tunnel = TunnelManager()
         # V server režime widgety nebežia (Spotify patrí na PC pri OBS).
@@ -145,6 +147,16 @@ class N1ghtStreamBot:
                          f"Uložiť nastavenia.")
             return
         self.timers.note_chat_line()
+        if (self.config.get("analytics") or {}).get("enabled", True):
+            try:
+                analytics.record_chat_message(msg.platform, msg.user)
+                text = msg.text.strip()
+                if text.startswith("!"):
+                    analytics.record_command(
+                        msg.platform, msg.user,
+                        text[1:].split()[0] if text[1:].split() else "")
+            except Exception:
+                pass  # analytika nesmie zhodiť chat
         result = self.moderator.check(msg)
         adapter = self.adapters[msg.platform]
         if result.action != "allow":
@@ -463,7 +475,55 @@ class N1ghtStreamBot:
                 if self.config["platforms"].get(platform, {}).get("enabled"):
                     self.adapters[platform].send(message)
                     self.log(f"[{platform}] {message}")
+            self._poll_scheduler()
+            self._analytics_ticks += 1
+            if self._analytics_ticks % 360 == 1:
+                self._analytics_snapshot()
             self._stop.wait(10)
+
+    def _analytics_snapshot(self) -> None:
+        """Hodinový snapshot followerov pre analytiku (ak je známy)."""
+        if not (self.config.get("analytics") or {}).get(
+                "enabled", True):
+            return
+        try:
+            state = self.follower_goal.state()
+            current = state.get("current")
+            platform = (self.config.get("follower_goal") or {}).get(
+                "platform", "twitch")
+            if isinstance(current, (int, float)) and current:
+                analytics.record_followers(platform, int(current))
+        except Exception:
+            pass
+
+    def _poll_scheduler(self) -> None:
+        """Oznámenia plánovača streamov do chatu a Discord modulu."""
+        settings = self.config.get("scheduler") or {}
+        if not settings.get("enabled", True):
+            return
+        try:
+            due = scheduler.due_announcements()
+        except Exception as exc:
+            self.log(f"[planovac] kontrola zlyhala: {exc}")
+            return
+        for item in due:
+            message = item.get("message") or ""
+            if settings.get("chat_enabled", True) and message:
+                self.announce(message)
+            if settings.get("discord_enabled", True) and message:
+                try:
+                    channel_id = (self.config.get("discord") or {}).get(
+                        "live_channel_id", "")
+                    if channel_id and (self.config.get("discord")
+                                       or {}).get("enabled"):
+                        self.discord.send_message(channel_id,
+                                                  content=message)
+                except Exception as exc:
+                    self.log(f"[planovac] Discord oznámenie "
+                             f"zlyhalo: {exc}")
+            scheduler.mark_sent(item["stream_id"],
+                                item["offset_minutes"])
+            self.log(f"[planovac] oznámenie odoslané: {message}")
 
     def status(self) -> dict:
         return {

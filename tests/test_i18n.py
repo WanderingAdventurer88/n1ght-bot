@@ -167,6 +167,8 @@ class BundledDictionaryTest(unittest.TestCase):
         self.assertIn("from .locales import en", source)
         self.assertIn("from .locales import cs", source)
         self.assertIn("from .locales import de", source)
+        self.assertIn("from .locales import pl", source)
+        self.assertIn("from .locales import hu", source)
         self.assertGreater(len(i18n.translations("en")), 1000)
 
     def test_spec_bundles_locales(self):
@@ -189,6 +191,59 @@ class NewLanguagesTest(unittest.TestCase):
         from n1ght_stream_bot.locales.de import TRANSLATIONS as DE
         self.assertEqual(set(CS), set(EN))
         self.assertEqual(set(DE), set(EN))
+
+    def test_polish_and_hungarian(self):
+        for code in ("pl", "hu"):
+            self.assertIn(code, i18n.LANGUAGES)
+            self.assertGreater(len(i18n.translations(code)), 1000)
+            cfg = {"app": {"language": code, "bot_language": "same"}}
+            self.assertEqual(i18n.ui_language(cfg), code)
+            self.assertEqual(i18n.bot_language(cfg), code)
+        self.assertEqual(i18n.normalize("pl-PL"), "pl")
+        self.assertEqual(i18n.normalize("hu_HU"), "hu")
+        self.assertEqual(i18n.t("Nastavenia", "pl"), "Ustawienia")
+        self.assertEqual(i18n.t("Nastavenia", "hu"), "Beállítások")
+        self.assertEqual(i18n.t("Prehľad", "pl"), "Przegląd")
+        self.assertEqual(i18n.t("Prehľad", "hu"), "Áttekintés")
+        # Rovnaké kľúče (aj poradie) ako čeština/nemčina, žiadne
+        # prázdne preklady a zástupné znaky sedia so zdrojom.
+        from n1ght_stream_bot.locales.cs import TRANSLATIONS as CS
+        from n1ght_stream_bot.locales.hu import TRANSLATIONS as HU
+        from n1ght_stream_bot.locales.pl import TRANSLATIONS as PL
+        self.assertEqual(list(PL), list(CS))
+        self.assertEqual(list(HU), list(CS))
+        for dictionary in (PL, HU):
+            self.assertEqual(
+                [k for k, v in dictionary.items() if not v.strip()], [])
+            for key, value in dictionary.items():
+                self.assertEqual(
+                    sorted(re.findall(r"\{[A-Za-z_][A-Za-z0-9_]*\}", key)),
+                    sorted(re.findall(r"\{[A-Za-z_][A-Za-z0-9_]*\}",
+                                      value)),
+                    key)
+        # Šablóna s hodnotami a hotová správa v chate.
+        self.assertEqual(
+            i18n.t("Verzia bota: {version}", "pl", version="1.3.0"),
+            "Wersja bota: 1.3.0")
+        self.assertEqual(
+            i18n.translate_message("Verzia bota: 1.3.0", "hu"),
+            "Bot verzió: 1.3.0")
+        # Kvíz: 40 otázok v každom jazyku, odpovede fungujú aj
+        # bez diakritiky.
+        from n1ght_stream_bot import quiz
+        for code in ("pl", "hu"):
+            questions = quiz.questions_for(code)
+            self.assertEqual(len(questions), 40)
+            for question, answers in questions:
+                self.assertTrue(question.strip())
+                self.assertTrue(answers)
+                self.assertTrue(quiz.is_correct(answers[0], answers))
+        self.assertTrue(quiz.is_correct(
+            "Paryz", quiz.questions_for("pl")[1][1]))
+        self.assertTrue(quiz.is_correct(
+            "Parizs", quiz.questions_for("hu")[1][1]))
+        self.assertTrue(quiz.is_correct(
+            "pletwal blekitny", quiz.questions_for("pl")[9][1]))
 
     def test_settings_category_and_new_themes(self):
         index = (ROOT / "static" / "index.html").read_text(

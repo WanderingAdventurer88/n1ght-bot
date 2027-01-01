@@ -1,4 +1,5 @@
-"""Preklady (i18n): slovenčina a angličtina, neskôr ďalšie jazyky.
+"""Preklady (i18n): slovenčina, angličtina, čeština, nemčina,
+poľština a maďarčina.
 
 Kľúčom prekladu je slovenský zdrojový text (ako gettext msgid),
 prípadne šablóna s pomenovanými zástupnými znakmi, napr.
@@ -24,6 +25,8 @@ from functools import lru_cache
 from .locales import cs as _cs
 from .locales import de as _de
 from .locales import en as _en
+from .locales import hu as _hu
+from .locales import pl as _pl
 
 # Kód jazyka -> názov v jeho vlastnom jazyku (pre prepínač).
 LANGUAGES: dict[str, str] = {
@@ -31,6 +34,8 @@ LANGUAGES: dict[str, str] = {
     "en": "English",
     "cs": "Čeština",
     "de": "Deutsch",
+    "pl": "Polski",
+    "hu": "Magyar",
 }
 
 DEFAULT_LANGUAGE = "sk"
@@ -39,6 +44,8 @@ _DICTIONARIES = {
     "en": _en.TRANSLATIONS,
     "cs": _cs.TRANSLATIONS,
     "de": _de.TRANSLATIONS,
+    "pl": _pl.TRANSLATIONS,
+    "hu": _hu.TRANSLATIONS,
 }
 
 

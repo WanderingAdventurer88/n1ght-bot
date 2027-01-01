@@ -1152,3 +1152,370 @@ TRANSLATIONS.update({
     'Štyri nové témy vzhľadu: Modrý oceán, Lesná zelená, Západ slnka a Retro béžová.': 'Čtyři nová témata vzhledu: Modrý oceán, Lesní zelená, Západ slunce a Retro béžová.',
 })
 TRANSLATIONS.update({'Deutsch': 'Deutsch', 'Čeština': 'Čeština', '⚙️': '⚙️'})
+
+# 1.3.0: analytika, planovac, zaloha, diagnostika, demo
+TRANSLATIONS.update({'Analytika': 'Analytika',
+ 'Cooldown na toho istého raidera (s)': 'Cooldown na stejného raidera (s)',
+ 'Diváci, followeri, najaktívnejší ľudia v chate a najpoužívanejšie príkazy. Dáta sa ukladajú len lokálne na tvojom PC.': 'Diváci, '
+                                                                                                                          'followeři, '
+                                                                                                                          'nejaktivnější '
+                                                                                                                          'lidé '
+                                                                                                                          'v '
+                                                                                                                          'chatu '
+                                                                                                                          'a '
+                                                                                                                          'nejpoužívanější '
+                                                                                                                          'příkazy. '
+                                                                                                                          'Data '
+                                                                                                                          'se '
+                                                                                                                          'ukládají '
+                                                                                                                          'jen '
+                                                                                                                          'lokálně '
+                                                                                                                          'na '
+                                                                                                                          'tvém '
+                                                                                                                          'PC.',
+ 'Dátum a čas': 'Datum a čas',
+ 'Jedným kliknutím si stiahneš zálohu nastavení, bodov a príkazov do jedného súboru. Tokeny a heslá v zálohe nie sú, tie ostávajú len na tvojom PC.': 'Jedním '
+                                                                                                                                                      'kliknutím '
+                                                                                                                                                      'si '
+                                                                                                                                                      'stáhneš '
+                                                                                                                                                      'zálohu '
+                                                                                                                                                      'nastavení, '
+                                                                                                                                                      'bodů '
+                                                                                                                                                      'a '
+                                                                                                                                                      'příkazů '
+                                                                                                                                                      'do '
+                                                                                                                                                      'jednoho '
+                                                                                                                                                      'souboru. '
+                                                                                                                                                      'Tokeny '
+                                                                                                                                                      'a '
+                                                                                                                                                      'hesla '
+                                                                                                                                                      'v '
+                                                                                                                                                      'záloze '
+                                                                                                                                                      'nejsou, '
+                                                                                                                                                      'ty '
+                                                                                                                                                      'zůstávají '
+                                                                                                                                                      'jen '
+                                                                                                                                                      'na '
+                                                                                                                                                      'tvém '
+                                                                                                                                                      'PC.',
+ 'Magyar': 'Magyar',
+ 'Min. počet divákov raidu': 'Min. počet diváků raidu',
+ 'Naplánuj stream a bot pred ním pošle oznámenie do chatu a do Discord modulu (60 a 15 minút pred začiatkom).': 'Naplánuj '
+                                                                                                                'stream '
+                                                                                                                'a '
+                                                                                                                'bot '
+                                                                                                                'před '
+                                                                                                                'ním '
+                                                                                                                'pošle '
+                                                                                                                'oznámení '
+                                                                                                                'do '
+                                                                                                                'chatu '
+                                                                                                                'a '
+                                                                                                                'do '
+                                                                                                                'Discord '
+                                                                                                                'modulu '
+                                                                                                                '(60 '
+                                                                                                                'a '
+                                                                                                                '15 '
+                                                                                                                'minut '
+                                                                                                                'před '
+                                                                                                                'začátkem).',
+ 'Názov streamu': 'Název streamu',
+ 'Obdobie (dni)': 'Období (dny)',
+ 'Obnoviť': 'Obnovit',
+ 'Obnoviť zo zálohy (súbor)': 'Obnovit ze zálohy (soubor)',
+ 'Plánovač': 'Plánovač',
+ 'Polski': 'Polski',
+ 'Skontroluje Twitch token a povolenie na klipy, ngrok tunel, Spotify widget a Discord modul. Tokeny sa nikdy nezobrazujú.': 'Zkontroluje '
+                                                                                                                             'Twitch '
+                                                                                                                             'token '
+                                                                                                                             'a '
+                                                                                                                             'povolení '
+                                                                                                                             'na '
+                                                                                                                             'klipy, '
+                                                                                                                             'ngrok '
+                                                                                                                             'tunel, '
+                                                                                                                             'Spotify '
+                                                                                                                             'widget '
+                                                                                                                             'a '
+                                                                                                                             'Discord '
+                                                                                                                             'modul. '
+                                                                                                                             'Tokeny '
+                                                                                                                             'se '
+                                                                                                                             'nikdy '
+                                                                                                                             'nezobrazují.',
+ 'Stíšiť uvítania po raide (sekundy, 0 = vypnuté)': 'Ztišit uvítání po raidu (sekundy, 0 = '
+                                                    'vypnuto)',
+ 'Veľké tlačidlá počas streamu: giveaway, anketa a zvuky. PC aj tunel musia bežať.': 'Velká '
+                                                                                     'tlačítka '
+                                                                                     'během '
+                                                                                     'streamu: '
+                                                                                     'giveaway, '
+                                                                                     'anketa a '
+                                                                                     'zvuky. PC i '
+                                                                                     'tunel musí '
+                                                                                     'běžet.',
+ 'Vlastná farba akcentu (podľa tvojho kanála)': 'Vlastní barva akcentu (podle tvého kanálu)',
+ 'Vyskúšaj zvukové alerty, follower goal, follow shoutout a loyalty úrovne bez živého streamu. Demo nič neposiela do chatu divákom.': 'Vyzkoušej '
+                                                                                                                                      'zvukové '
+                                                                                                                                      'alerty, '
+                                                                                                                                      'follower '
+                                                                                                                                      'goal, '
+                                                                                                                                      'follow '
+                                                                                                                                      'shoutout '
+                                                                                                                                      'a '
+                                                                                                                                      'loyalty '
+                                                                                                                                      'úrovně '
+                                                                                                                                      'bez '
+                                                                                                                                      'živého '
+                                                                                                                                      'streamu. '
+                                                                                                                                      'Demo '
+                                                                                                                                      'nic '
+                                                                                                                                      'neposílá '
+                                                                                                                                      'do '
+                                                                                                                                      'chatu '
+                                                                                                                                      'divákům.',
+ 'Zrušiť vlastnú farbu': 'Zrušit vlastní barvu',
+ 'napr. GTA RP večer': 'např. GTA RP večer',
+ '⏹️ Stop giveaway': '⏹️ Stop giveaway',
+ '➕ Pridať stream': '➕ Přidat stream',
+ '⬆️ Obnoviť zálohu': '⬆️ Obnovit zálohu',
+ '⬇️ Stiahnuť zálohu': '⬇️ Stáhnout zálohu',
+ '⭐ Test loyalty úrovne': '⭐ Test loyalty úrovně',
+ '🎁 Štart giveaway': '🎁 Start giveaway',
+ '🎯 Test follower goal': '🎯 Test follower goal',
+ '🏆 Losovať': '🏆 Losovat',
+ '💜 Test follow shoutoutu': '💜 Test follow shoutoutu',
+ '💬 Test Discord modulu': '💬 Test Discord modulu',
+ '💾 Záloha a obnova nastavení': '💾 Záloha a obnova nastavení',
+ '📈': '📈',
+ '📈 Analytika streamu': '📈 Analytika streamu',
+ '📊 Nová anketa': '📊 Nová anketa',
+ '📊 Ukončiť anketu': '📊 Ukončit anketu',
+ '📱 Rýchle akcie z mobilu': '📱 Rychlé akce z mobilu',
+ '🔊 Fanfára': '🔊 Fanfára',
+ '🔊 Test zvuku': '🔊 Test zvuku',
+ '🗓️': '🗓️',
+ '🗓️ Plánovač streamov': '🗓️ Plánovač streamů',
+ '🧪 Testovací režim bez streamu': '🧪 Testovací režim bez streamu',
+ '🩺 Diagnostika pripojenia': '🩺 Diagnostika připojení',
+ '🩺 Skontrolovať pripojenie': '🩺 Zkontrolovat připojení',
+ 'Diagnostika pripojenia v Pripojení platforiem: kontrola Twitch tokenu a povolenia na klipy, ngrok tunela, Spotify widgetu a Discord modulu s presným postupom opravy.': 'Diagnostika '
+                                                                                                                                                                          'připojení '
+                                                                                                                                                                          'v '
+                                                                                                                                                                          'Připojení '
+                                                                                                                                                                          'platforem: '
+                                                                                                                                                                          'kontrola '
+                                                                                                                                                                          'Twitch '
+                                                                                                                                                                          'tokenu '
+                                                                                                                                                                          'a '
+                                                                                                                                                                          'povolení '
+                                                                                                                                                                          'na '
+                                                                                                                                                                          'klipy, '
+                                                                                                                                                                          'ngrok '
+                                                                                                                                                                          'tunelu, '
+                                                                                                                                                                          'Spotify '
+                                                                                                                                                                          'widgetu '
+                                                                                                                                                                          'a '
+                                                                                                                                                                          'Discord '
+                                                                                                                                                                          'modulu '
+                                                                                                                                                                          's '
+                                                                                                                                                                          'přesným '
+                                                                                                                                                                          'postupem '
+                                                                                                                                                                          'opravy.',
+ 'Testovací režim bez streamu: zvukové alerty, follower goal, follow shoutout, loyalty úrovne a Discord modul sa dajú vyskúšať z dashboardu.': 'Testovací '
+                                                                                                                                               'režim '
+                                                                                                                                               'bez '
+                                                                                                                                               'streamu: '
+                                                                                                                                               'zvukové '
+                                                                                                                                               'alerty, '
+                                                                                                                                               'follower '
+                                                                                                                                               'goal, '
+                                                                                                                                               'follow '
+                                                                                                                                               'shoutout, '
+                                                                                                                                               'loyalty '
+                                                                                                                                               'úrovně '
+                                                                                                                                               'a '
+                                                                                                                                               'Discord '
+                                                                                                                                               'modul '
+                                                                                                                                               'se '
+                                                                                                                                               'dají '
+                                                                                                                                               'vyzkoušet '
+                                                                                                                                               'z '
+                                                                                                                                               'dashboardu.',
+ 'Záloha a obnova nastavení jedným kliknutím v Nastaveniach (bez tokenov a hesiel).': 'Záloha a '
+                                                                                      'obnova '
+                                                                                      'nastavení '
+                                                                                      'jedním '
+                                                                                      'kliknutím v '
+                                                                                      'Nastaveních '
+                                                                                      '(bez tokenů '
+                                                                                      'a hesel).',
+ 'Nová kategória Analytika: diváci, followeri, najaktívnejší v chate a najpoužívanejšie príkazy.': 'Nová '
+                                                                                                   'kategorie '
+                                                                                                   'Analytika: '
+                                                                                                   'diváci, '
+                                                                                                   'followeři, '
+                                                                                                   'nejaktivnější '
+                                                                                                   'v '
+                                                                                                   'chatu '
+                                                                                                   'a '
+                                                                                                   'nejpoužívanější '
+                                                                                                   'příkazy.',
+ 'Dva nové jazyky: poľština a maďarčina pre dashboard aj správy bota do chatu.': 'Dva nové jazyky: '
+                                                                                 'polština a '
+                                                                                 'maďarština pro '
+                                                                                 'dashboard i '
+                                                                                 'zprávy bota do '
+                                                                                 'chatu.',
+ 'Vlastná farba akcentu podľa tvojho kanála v Nastaveniach, popri ôsmich témach vzhľadu.': 'Vlastní '
+                                                                                           'barva '
+                                                                                           'akcentu '
+                                                                                           'podle '
+                                                                                           'tvého '
+                                                                                           'kanálu '
+                                                                                           'v '
+                                                                                           'Nastaveních, '
+                                                                                           'vedle '
+                                                                                           'osmi '
+                                                                                           'témat '
+                                                                                           'vzhledu.',
+ 'Mobilné rýchle akcie v Prehľade: giveaway, anketa a zvuky veľkými tlačidlami.': 'Mobilní rychlé '
+                                                                                  'akce v '
+                                                                                  'Přehledu: '
+                                                                                  'giveaway, '
+                                                                                  'anketa a zvuky '
+                                                                                  'velkými '
+                                                                                  'tlačítky.',
+ 'Plánovač streamov: oznámenia pred streamom do chatu a Discord modulu.': 'Plánovač streamů: '
+                                                                          'oznámení před streamem '
+                                                                          'do chatu a Discord '
+                                                                          'modulu.',
+ 'Automatické obnovenie Twitch a Kick tokenov s jasným upozornením v dashboarde, keď obnova zlyhá a treba sa pripojiť znova.': 'Automatické '
+                                                                                                                               'obnovení '
+                                                                                                                               'Twitch '
+                                                                                                                               'a '
+                                                                                                                               'Kick '
+                                                                                                                               'tokenů '
+                                                                                                                               's '
+                                                                                                                               'jasným '
+                                                                                                                               'upozorněním '
+                                                                                                                               'v '
+                                                                                                                               'dashboardu, '
+                                                                                                                               'když '
+                                                                                                                               'obnovení '
+                                                                                                                               'selže '
+                                                                                                                               'a '
+                                                                                                                               'je '
+                                                                                                                               'třeba '
+                                                                                                                               'se '
+                                                                                                                               'připojit '
+                                                                                                                               'znovu.',
+ 'Spotify widget sa nájde aj vo vnorenom priečinku, server.py už nemusí byť priamo v nastavenej ceste.': 'Spotify '
+                                                                                                         'widget '
+                                                                                                         'se '
+                                                                                                         'najde '
+                                                                                                         'i '
+                                                                                                         've '
+                                                                                                         'vnořené '
+                                                                                                         'složce, '
+                                                                                                         'server.py '
+                                                                                                         'už '
+                                                                                                         'nemusí '
+                                                                                                         'být '
+                                                                                                         'přímo '
+                                                                                                         'v '
+                                                                                                         'nastavené '
+                                                                                                         'cestě.',
+ 'Shoutouty a uvítania: minimálny počet divákov raidu, cooldown na raidera a stíšenie individuálnych uvítaní po raide.': 'Shoutouty '
+                                                                                                                         'a '
+                                                                                                                         'uvítání: '
+                                                                                                                         'minimální '
+                                                                                                                         'počet '
+                                                                                                                         'diváků '
+                                                                                                                         'raidu, '
+                                                                                                                         'cooldown '
+                                                                                                                         'na '
+                                                                                                                         'raidera '
+                                                                                                                         'a '
+                                                                                                                         'ztišení '
+                                                                                                                         'individuálních '
+                                                                                                                         'uvítání '
+                                                                                                                         'po '
+                                                                                                                         'raidu.'})
+
+# 1.3.0 rozlozenie
+TRANSLATIONS.update({'🧭 Rozloženie aplikácie': '🧭 Rozložení aplikace',
+ 'Vyber si vzhľad a rozloženie dashboardu. Téma a farby sa nastavujú nezávisle nižšie, takže každé rozloženie funguje s každou témou vrátane svetlých.': 'Vyber '
+                                                                                                                                                         'si '
+                                                                                                                                                         'vzhled '
+                                                                                                                                                         'a '
+                                                                                                                                                         'rozložení '
+                                                                                                                                                         'dashboardu. '
+                                                                                                                                                         'Téma '
+                                                                                                                                                         'a '
+                                                                                                                                                         'barvy '
+                                                                                                                                                         'se '
+                                                                                                                                                         'nastavují '
+                                                                                                                                                         'nezávisle '
+                                                                                                                                                         'níže, '
+                                                                                                                                                         'takže '
+                                                                                                                                                         'každé '
+                                                                                                                                                         'rozložení '
+                                                                                                                                                         'funguje '
+                                                                                                                                                         's '
+                                                                                                                                                         'každým '
+                                                                                                                                                         'tématem '
+                                                                                                                                                         'včetně '
+                                                                                                                                                         'světlých.',
+ 'Moderný sidebar': 'Moderní sidebar',
+ 'Bočné menu a karty ako v návrhu 1': 'Boční menu a karty jako v návrhu 1',
+ 'Stream kokpit': 'Stream kokpit',
+ 'Horné menu a veľké tlačidlá ako v návrhu 2': 'Horní menu a velká tlačítka jako v návrhu 2',
+ 'Minimalistický': 'Minimalistický',
+ 'Čisté horné menu a vzdušné karty ako v návrhu 3': 'Čisté horní menu a vzdušné karty jako v '
+                                                    'návrhu 3',
+ 'Gaming widgety': 'Gaming widgety',
+ 'Úzky ikonový pás a widget karty ako v návrhu 4': 'Úzký ikonový pás a widget karty jako v návrhu '
+                                                   '4',
+ 'Štyri rozloženia aplikácie v Nastaveniach: Moderný sidebar, Stream kokpit, Minimalistický a Gaming widgety. Rozloženie sa kombinuje s každou témou a farbami vrátane svetlých.': 'Čtyři '
+                                                                                                                                                                                   'rozložení '
+                                                                                                                                                                                   'aplikace '
+                                                                                                                                                                                   'v '
+                                                                                                                                                                                   'Nastaveních: '
+                                                                                                                                                                                   'Moderní '
+                                                                                                                                                                                   'sidebar, '
+                                                                                                                                                                                   'Stream '
+                                                                                                                                                                                   'kokpit, '
+                                                                                                                                                                                   'Minimalistický '
+                                                                                                                                                                                   'a '
+                                                                                                                                                                                   'Gaming '
+                                                                                                                                                                                   'widgety. '
+                                                                                                                                                                                   'Rozložení '
+                                                                                                                                                                                   'se '
+                                                                                                                                                                                   'kombinuje '
+                                                                                                                                                                                   's '
+                                                                                                                                                                                   'každým '
+                                                                                                                                                                                   'tématem '
+                                                                                                                                                                                   'a '
+                                                                                                                                                                                   'barvami '
+                                                                                                                                                                                   'včetně '
+                                                                                                                                                                                   'světlých.'})
+TRANSLATIONS.update({'Naše N1GHT logo v hlavičke, bočnom paneli, prihlasovacej stránke a ikonách aplikácie vo všetkých rozloženiach a témach.': 'Naše '
+                                                                                                                            'N1GHT '
+                                                                                                                            'logo '
+                                                                                                                            'v '
+                                                                                                                            'hlavičce, '
+                                                                                                                            'bočním '
+                                                                                                                            'panelu, '
+                                                                                                                            'přihlašovací '
+                                                                                                                            'stránce '
+                                                                                                                            'a '
+                                                                                                                            'ikonách '
+                                                                                                                            'aplikace '
+                                                                                                                            've '
+                                                                                                                            'všech '
+                                                                                                                            'rozloženích '
+                                                                                                                            'a '
+                                                                                                                            'tématech.'})
+TRANSLATIONS.update({'N1GHT Bot': 'N1GHT Bot', 'N1GHT logo': 'N1GHT logo'})

@@ -27,7 +27,7 @@ losovanie a ovládací dashboard.
 
 ## Jazyk / Language
 
-Aplikácia je v slovenčine a angličtine. Jazyk prepneš prepínačom
+Aplikácia je v slovenčine, angličtine, češtine, nemčine, poľštine a maďarčine. Jazyk prepneš prepínačom
 **🌐** hore v dashboarde alebo v kategórii **🔌 Setup / Pripojenie**
 v karte **🌐 Jazyk**; voľba sa uloží a prežije aktualizáciu aj
 import nastavení. V Setupe si vieš nastaviť aj samostatný jazyk
@@ -36,7 +36,7 @@ napríklad dashboard po slovensky a chat po anglicky. Tvoje vlastné
 texty príkazov a správ sa prekladom nemenia. Ďalší jazyk sa dá
 pridať jedným slovníkom v `n1ght_stream_bot/locales/`.
 
-The app is available in Slovak and English. Switch the language
+The app is available in Slovak, English, Czech, German, Polish and Hungarian. Switch the language
 with the **🌐** selector at the top of the dashboard or in
 **🔌 Setup / Connection → 🌐 Language**; the choice is saved and
 survives updates and settings import. In Setup you can also set a
@@ -45,6 +45,13 @@ as the app language) – for example a Slovak dashboard with an
 English chat. Your own command and message texts are never changed
 by translation. Another language can be added with a single
 dictionary in `n1ght_stream_bot/locales/`.
+
+## Vzhľad a rozloženie
+
+V kategórii **⚙️ Nastavenia** si vyberieš rozloženie aplikácie
+(Moderný sidebar, Stream kokpit, Minimalistický, Gaming widgety)
+a nezávisle od neho tému/farby vrátane svetlých tém a vlastnej
+farby akcentu. Každé rozloženie funguje s každou témou a jazykom.
 
 ## Windows aplikácia (odporúčané)
 
@@ -507,6 +514,32 @@ python -m unittest discover -s tests
   buildom rovnakej špecifikácie (`n1ght-bot.spec`) na Linuxe.
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
+
+## Patch notes 1.3.0
+
+Len nové a zmenené v tejto verzii:
+
+### ✨ Pridané
+
+- Diagnostika pripojenia v Pripojení platforiem: kontrola Twitch tokenu a povolenia na klipy, ngrok tunela, Spotify widgetu a Discord modulu s presným postupom opravy.
+- Testovací režim bez streamu: zvukové alerty, follower goal, follow shoutout, loyalty úrovne a Discord modul sa dajú vyskúšať z dashboardu.
+- Záloha a obnova nastavení jedným kliknutím v Nastaveniach (bez tokenov a hesiel).
+- Nová kategória Analytika: diváci, followeri, najaktívnejší v chate a najpoužívanejšie príkazy.
+- Dva nové jazyky: poľština a maďarčina pre dashboard aj správy bota do chatu.
+- Vlastná farba akcentu podľa tvojho kanála v Nastaveniach, popri ôsmich témach vzhľadu.
+- Mobilné rýchle akcie v Prehľade: giveaway, anketa a zvuky veľkými tlačidlami.
+- Plánovač streamov: oznámenia pred streamom do chatu a Discord modulu.
+- Naše N1GHT logo v hlavičke, bočnom paneli, prihlasovacej stránke a ikonách aplikácie vo všetkých rozloženiach a témach.
+- Štyri rozloženia aplikácie v Nastaveniach: Moderný sidebar, Stream kokpit, Minimalistický a Gaming widgety. Rozloženie sa kombinuje s každou témou a farbami vrátane svetlých.
+
+### 🛠️ Opravené
+
+- Automatické obnovenie Twitch a Kick tokenov s jasným upozornením v dashboarde, keď obnova zlyhá a treba sa pripojiť znova.
+- Spotify widget sa nájde aj vo vnorenom priečinku, server.py už nemusí byť priamo v nastavenej ceste.
+
+### 🔄 Zmenené
+
+- Shoutouty a uvítania: minimálny počet divákov raidu, cooldown na raidera a stíšenie individuálnych uvítaní po raide.
 
 ## Patch notes 1.2.0
 

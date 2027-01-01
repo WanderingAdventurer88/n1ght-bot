@@ -177,9 +177,21 @@ def _store_tokens(platform: str, data: dict) -> bool:
     values = {f"{prefix}_ACCESS_TOKEN": access}
     if data.get("refresh_token"):
         values[f"{prefix}_REFRESH_TOKEN"] = data["refresh_token"]
-    expires_in = int(data.get("expires_in", 0) or 0)
-    if expires_in:
-        values[f"{prefix}_TOKEN_EXPIRES_AT"] = str(int(time.time()) + expires_in)
+    try:
+        expires_in = int(data.get("expires_in", 0) or 0)
+    except (TypeError, ValueError):
+        expires_in = 0
+    # Bez expires_in zmaž starý čas vypršania – inak by token_watcher
+    # podľa zastaraného času obnovoval token každú minútu donekonečna.
+    values[f"{prefix}_TOKEN_EXPIRES_AT"] = (
+        str(int(time.time()) + expires_in) if expires_in else "")
+    # Scope nie je tajomstvo; uložený zoznam umožní diagnostike
+    # (health.py) skontrolovať napr. clips:edit aj bez siete.
+    scope = data.get("scope")
+    if isinstance(scope, (list, tuple)):
+        scope = " ".join(str(item) for item in scope)
+    if scope:
+        values[f"{prefix}_TOKEN_SCOPES"] = str(scope)
     secrets_store.save_values(values)
     return True
 
@@ -202,6 +214,9 @@ def exchange_code(platform: str, code: str, state: str) -> tuple[bool, str]:
     status, data = request_json("POST", _TOKEN_ENDPOINTS[platform], form=form)
     if status != 200 or not _store_tokens(platform, data):
         return False, f"Výmena kódu zlyhala (HTTP {status}). Skontroluj Client ID/Secret a redirect URI v nastaveniach aplikácie."
+    _set_refresh_state(platform, "ok",
+                       f"{platform.capitalize()} je čerstvo pripojený.",
+                       http_status=status, success=True)
     _after_connect(platform)
     return True, f"{platform.capitalize()} je pripojený. Tokeny sú uložené lokálne a budú sa samy obnovovať."
 
@@ -288,30 +303,167 @@ def _after_connect(platform: str) -> None:
         log.warning("Doplnenie ID po pripojení %s zlyhalo: %s", platform, exc)
 
 
-def refresh_token(platform: str) -> bool:
-    prefix = _PREFIX[platform]
-    refresh = env(f"{prefix}_REFRESH_TOKEN")
-    if not refresh:
+# ------------------------------------------------- obnovenie tokenov
+# Stav posledného refreshu pre dashboard/diagnostiku. Nikdy sem
+# nepatrí hodnota tokenu – len výsledok, HTTP kód a čas. Keď refresh
+# zlyhá (revoknutý refresh token, zmenený Client Secret…), dashboard
+# má ukázať upozornenie „refresh zlyhal, pripoj platformu znova“
+# namiesto tichého nefungovania príkazov (Twitch 401 v logu).
+_REFRESH_RETRY_COOLDOWN = 60.0
+_refresh_locks = {platform: threading.Lock() for platform in _PREFIX}
+_refresh_state_lock = threading.Lock()
+_refresh_state: dict[str, dict] = {}
+
+
+def _set_refresh_state(platform: str, state: str, message: str,
+                       http_status: int | None = None,
+                       success: bool = False) -> None:
+    now = time.time()
+    with _refresh_state_lock:
+        previous = _refresh_state.get(platform, {})
+        _refresh_state[platform] = {
+            "platform": platform,
+            "state": state,                # ok | failed | never
+            "failed": state == "failed",
+            "message": message,
+            "http_status": http_status,
+            "last_attempt_at": now,
+            "last_success_at": (now if success
+                                else previous.get("last_success_at")),
+            "has_refresh_token": bool(
+                env(f"{_PREFIX[platform]}_REFRESH_TOKEN")),
+        }
+
+
+def refresh_status(platform: str | None = None) -> dict:
+    """Stav automatického obnovenia tokenov (bez hodnôt tokenov).
+
+    Bez argumentu vráti {platforma: stav} pre všetky platformy,
+    s argumentom stav jednej. ``failed=True`` znamená, že dashboard
+    má používateľa upozorniť, aby platformu znova pripojil v Setupe.
+    """
+    platforms = [platform] if platform else list(_PREFIX)
+    result = {}
+    for name in platforms:
+        if name not in _PREFIX:
+            result[name] = {"platform": name, "state": "unknown",
+                            "failed": False,
+                            "message": "Neznáma platforma.",
+                            "http_status": None,
+                            "last_attempt_at": None,
+                            "last_success_at": None,
+                            "has_refresh_token": False}
+            continue
+        with _refresh_state_lock:
+            state = dict(_refresh_state.get(name, {}))
+        if not state:
+            state = {"platform": name, "state": "never", "failed": False,
+                     "message": "Token sa zatiaľ nemusel obnovovať.",
+                     "http_status": None, "last_attempt_at": None,
+                     "last_success_at": None}
+        state["has_refresh_token"] = bool(
+            env(f"{_PREFIX[name]}_REFRESH_TOKEN"))
+        result[name] = state
+    return result[platform] if platform else result
+
+
+def refresh_token(platform: str, force: bool = False) -> bool:
+    """Obnoví access token cez refresh token a uloží nové tokeny.
+
+    Zámok per platforma bráni súbežným refreshom (token_watcher +
+    adaptér po 401): platformy refresh token pri použití rotujú,
+    druhý súbežný pokus so starým tokenom by zlyhal a prepísal stav
+    na „refresh zlyhal“, hoci prvý uspel. Po neúspechu sa ďalší
+    pokus bez ``force`` odloží o minútu, aby adaptér pri každej
+    správe nezahltil token endpoint.
+    """
+    if platform not in _PREFIX:
         return False
-    form = {"grant_type": "refresh_token", "refresh_token": refresh,
-            "client_id": env(f"{prefix}_CLIENT_ID"),
-            "client_secret": env(f"{prefix}_CLIENT_SECRET")}
-    status, data = request_json("POST", _TOKEN_ENDPOINTS[platform], form=form)
-    if status == 200 and _store_tokens(platform, data):
-        log.info("Token %s obnovený cez refresh token.", platform)
-        return True
-    log.warning("Obnovenie tokenu %s zlyhalo (HTTP %s).", platform, status)
-    return False
-
-
-def ensure_fresh(platform: str, margin_seconds: int = 300) -> None:
-    """Ak access token čoskoro vyprší a máme refresh token, obnov ho."""
     prefix = _PREFIX[platform]
+    label = platform.capitalize()
+    with _refresh_locks[platform]:
+        if not force:
+            with _refresh_state_lock:
+                last = dict(_refresh_state.get(platform, {}))
+            if last.get("state") == "failed" and \
+                    time.time() - (last.get("last_attempt_at") or 0) \
+                    < _REFRESH_RETRY_COOLDOWN:
+                return False
+        refresh = env(f"{prefix}_REFRESH_TOKEN")
+        if not refresh:
+            _set_refresh_state(
+                platform, "failed",
+                f"Refresh {label} tokenu zlyhal: chýba refresh token. "
+                f"Znova klikni Pripojiť {label} v Setupe.")
+            return False
+        if not env(f"{prefix}_CLIENT_ID") or \
+                not env(f"{prefix}_CLIENT_SECRET"):
+            _set_refresh_state(
+                platform, "failed",
+                f"Refresh {label} tokenu zlyhal: chýba Client ID alebo "
+                f"Client Secret v Setupe. Doplň ich a znova klikni "
+                f"Pripojiť {label}.")
+            return False
+        form = {"grant_type": "refresh_token", "refresh_token": refresh,
+                "client_id": env(f"{prefix}_CLIENT_ID"),
+                "client_secret": env(f"{prefix}_CLIENT_SECRET")}
+        status, data = request_json("POST", _TOKEN_ENDPOINTS[platform],
+                                    form=form)
+        if status == 200 and _store_tokens(platform, data):
+            _set_refresh_state(
+                platform, "ok",
+                f"Token {label} bol automaticky obnovený.",
+                http_status=status, success=True)
+            log.info("Token %s obnovený cez refresh token.", platform)
+            return True
+        _set_refresh_state(
+            platform, "failed",
+            f"Refresh {label} tokenu zlyhal (HTTP {status}). "
+            f"Znova klikni Pripojiť {label} v Setupe a potvrď "
+            f"oprávnenia; dovtedy príkazy na tejto platforme "
+            f"nemusia fungovať.",
+            http_status=status)
+        log.warning("Obnovenie tokenu %s zlyhalo (HTTP %s).",
+                    platform, status)
+        return False
+
+
+def refresh_if_stale(platform: str, failed_access_token: str) -> bool:
+    """Refresh po HTTP 401 z adaptéra.
+
+    Ak sa access token medzitým zmenil (iný thread už refreshol),
+    vráti True bez ďalšieho volania – volajúci len zopakuje požiadavku
+    s novým tokenom. Inak skúsi refresh cez refresh token.
+    """
+    if platform not in _PREFIX:
+        return False
+    current = env(f"{_PREFIX[platform]}_ACCESS_TOKEN")
+    if current and failed_access_token and current != failed_access_token:
+        return True
+    return refresh_token(platform)
+
+
+def ensure_fresh(platform: str, margin_seconds: int = 300) -> bool:
+    """Ak access token čoskoro vyprší a máme refresh token, obnov ho.
+
+    Vráti True, ak je token po kontrole použiteľný (nevyprší čoskoro
+    alebo sa refresh podaril), inak False.
+    """
+    if platform not in _PREFIX:
+        return False
+    prefix = _PREFIX[platform]
+    if not env(f"{prefix}_ACCESS_TOKEN"):
+        # Access token chýba, ale refresh môže existovať (napr. po
+        # ručnej úprave .env) – skús ho získať bez nového pripojenia.
+        if env(f"{prefix}_REFRESH_TOKEN"):
+            return refresh_token(platform)
+        return False
     expires_at = env(f"{prefix}_TOKEN_EXPIRES_AT")
     if not expires_at.isdigit():
-        return
+        return True  # čas vypršania nepoznáme, 401 rieši adaptér
     if int(expires_at) - time.time() < margin_seconds:
-        refresh_token(platform)
+        return refresh_token(platform)
+    return True
 
 
 def token_watcher(stop: threading.Event) -> None:
