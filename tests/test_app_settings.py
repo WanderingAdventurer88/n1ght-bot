@@ -71,6 +71,9 @@ class _FakeWindow:
     def __init__(self):
         self.events = type("E", (), {"closing": _FakeEvent()})()
         self.hidden = False
+    minimized = False
+    def minimize(self):
+        self.minimized = True
     def hide(self):
         self.hidden = True
     def show(self):
@@ -103,7 +106,7 @@ class DesktopWindowTests(unittest.TestCase):
                 mock.patch.object(desktop, "_MIN_WINDOW_SECONDS", 0):
             self.assertTrue(desktop.open_window("http://x"))
 
-    def test_tray_failure_keeps_window_open(self):
+    def test_tray_failure_minimizes_window(self):
         module, window = _fake_webview(lambda **k: None)
         with mock.patch.dict("sys.modules", {"webview": module}), \
                 mock.patch.object(desktop, "_MIN_WINDOW_SECONDS", 0), \
@@ -112,8 +115,8 @@ class DesktopWindowTests(unittest.TestCase):
             self.assertTrue(desktop.open_window(
                 "http://x", minimize_to_tray=True))
             closing = window.events.closing.handlers[0]
-            self.assertFalse(closing())  # X okno nezavrie, nezmizne
-            self.assertFalse(window.hidden)
+            self.assertFalse(closing())  # X okno nezavrie
+            self.assertTrue(window.minimized)  # minimalizuje sa
 
 
 class WindowProcessTests(unittest.TestCase):

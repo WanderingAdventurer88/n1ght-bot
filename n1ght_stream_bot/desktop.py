@@ -123,8 +123,16 @@ def open_window_ex(url: str, minimize_to_tray: bool = True):
                              "beží na pozadí.")
                     window.hide()
                     return False
-                log.error("Tray ikona zlyhala, okno nechávam "
-                          "otvorené.")
+                # Tray v exe nemusí byť (pystray sa v CI
+                # neinštaluje) – minimalizuj na lištu, bot
+                # beží ďalej a okno sa dá obnoviť z lišty.
+                log.info("Tray ikona nie je dostupná, okno "
+                         "minimalizujem na lištu, bot beží "
+                         "na pozadí.")
+                try:
+                    window.minimize()
+                except Exception:
+                    log.exception("Minimalizácia okna zlyhala.")
                 return False
             _intentional_quit = True
             return True
