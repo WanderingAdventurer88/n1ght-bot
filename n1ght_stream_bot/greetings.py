@@ -23,7 +23,8 @@ import time
 from pathlib import Path
 
 from .config import ROOT
-from .engine import ChatMessage
+from .engine import ChatMessage, _resolve_language
+from .i18n import translate_message
 
 WELCOMED_PATH = Path(os.environ.get("N1GHT_WELCOMED_USERS",
                                     ROOT / "welcomed-users.json"))
@@ -56,12 +57,17 @@ def _render(template: str, values: dict) -> str:
 class CommunityGreeter:
     """Stav uvítaní (súbor) + cooldowny + dedup raidov."""
 
-    def __init__(self, welcomed_path: Path | None = None):
+    def __init__(self, welcomed_path: Path | None = None,
+                 language=None, config_provider=None):
         self.welcomed_path = welcomed_path or WELCOMED_PATH
+        self._language = language
+        self._config_provider = config_provider
         self._lock = threading.Lock()
         self._welcomed: set[tuple[str, str]] = self._load()
         self._last_welcome_at: dict[str, float] = {}
         self._recent_raids: dict[tuple[str, str], float] = {}
+        self._last_follow_shoutout: dict[str, float] = {}
+        self._follow_shoutout_users: dict[tuple[str, str], float] = {}
 
     # ------------------------------------------------------------ súbor
     def _load(self) -> set[tuple[str, str]]:
@@ -133,6 +139,10 @@ class CommunityGreeter:
             self._last_welcome_at[key[0]] = now
         template = str(settings.get("message")
                        or DEFAULT_WELCOME_MESSAGE)
+        # Preklad pred dosadením {user}: predvolená správa sa
+        # preloží, vlastná správa používateľa ostane nedotknutá.
+        template = translate_message(template, _resolve_language(
+            self._language, self._config_provider))
         text = _render(template, {"user": user,
                                    "platform": msg.platform})
         if not re.search(re.escape("@" + user) + r"(?![\w.-])",
@@ -163,12 +173,18 @@ class CommunityGreeter:
             self._recent_raids[key] = now
         template = str(settings.get("message")
                        or DEFAULT_RAID_MESSAGE)
+        template = translate_message(template, _resolve_language(
+            self._language, self._config_provider))
         text = _render(template, {
             "user": parsed["user"], "viewers": parsed["viewers"],
             "url": parsed["url"], "platform": platform})
         if not parsed["viewers"]:
-            # Bez počtu divákov by „s  divákmi“ vyzeralo zle.
+            # Bez počtu divákov by „s  divákmi“ vyzeralo zle
+            # (rovnako anglické „with  viewers“).
             text = re.sub(r"\bs\s+divákmi\b", "", text)
+            if re.search(r"\bwith\s+viewers\b", text):
+                text = re.sub(r"\bwith\s+viewers\b", "", text)
+                text = re.sub(r"\s+!", "!", text)
             text = re.sub(r"\s{2,}", " ", text).strip()
         if parsed["url"] and parsed["url"] not in text:
             text = f"{text} {parsed['url']}".strip()
@@ -230,3 +246,84 @@ def parse_raid(platform: str, payload: dict) -> dict | None:
         viewers_text = ""
     return {"user": user, "login": login, "viewers": viewers_text,
             "url": url}
+
+
+FOLLOW_EVENT_TYPES = {"channel.followed", "channel.follow", "follow",
+                      "channel.follower.new"}
+DEFAULT_FOLLOW_MESSAGE = ("💜 Ďakujeme za follow, @{user}! "
+                          "Choďte ho podporiť: {url}")
+
+
+def parse_follow(platform: str, payload: dict) -> dict | None:
+    """Z follow udalosti vytiahne {user, login, url}."""
+    platform = str(platform or "").lower()
+    payload = payload or {}
+    if platform == "twitch":
+        # EventSub channel.follow: user_login / user_name.
+        login = str(payload.get("user_login") or "").strip()
+        user = str(payload.get("user_name") or login).strip()
+        url = f"https://twitch.tv/{login}" if login else ""
+    elif platform == "kick":
+        follower = payload.get("follower") or payload.get("user") or {}
+        user = _first_username(follower, payload.get("username"))
+        login = _first_username(
+            {"slug": follower.get("slug")
+             if isinstance(follower, dict) else ""}, user)
+        login = login.lower().replace(" ", "")
+        url = f"https://kick.com/{login}" if login else ""
+    elif platform == "youtube":
+        # YouTube follow/subscribe udalosť live chat neposiela;
+        # pripravené pre prípadný budúci zdroj.
+        user = _first_username(payload.get("user"),
+                               payload.get("username"))
+        login, url = user, ""
+    else:
+        return None
+    if not user or user == "?":
+        return None
+    return {"user": user, "login": login, "url": url}
+
+
+def _follow_shoutout(self, platform: str, event_type: str,
+                     payload: dict, settings: dict,
+                     now: float | None = None) -> str | None:
+    """Shoutout s odkazom pri followe, s ochranou proti spamu.
+
+    Globálny cooldown medzi shoutoutmi + dlhší cooldown na toho
+    istého používateľa (unfollow/follow spam shoutout nezopakuje).
+    """
+    if str(event_type or "").lower() not in FOLLOW_EVENT_TYPES:
+        return None
+    settings = settings or {}
+    if not settings.get("follow_enabled", True):
+        return None
+    parsed = parse_follow(platform, payload or {})
+    if not parsed:
+        return None
+    now = time.monotonic() if now is None else now
+    platform = platform.lower()
+    global_cd = float(settings.get("cooldown_seconds", 120) or 0)
+    user_cd = float(settings.get("user_cooldown_seconds", 3600) or 0)
+    user_key = (platform, _norm(parsed["login"] or parsed["user"]))
+    with self._lock:
+        if now - self._last_follow_shoutout.get(platform, -1e18) \
+                < global_cd:
+            return None
+        if now - self._follow_shoutout_users.get(user_key, -1e18) \
+                < user_cd:
+            return None
+        self._last_follow_shoutout[platform] = now
+        self._follow_shoutout_users[user_key] = now
+    template = str(settings.get("follow_message")
+                   or DEFAULT_FOLLOW_MESSAGE)
+    template = translate_message(template, _resolve_language(
+        self._language, self._config_provider))
+    text = _render(template, {"user": parsed["user"],
+                              "url": parsed["url"],
+                              "platform": platform})
+    if parsed["url"] and parsed["url"] not in text:
+        text = f"{text} {parsed['url']}".strip()
+    return text or None
+
+
+CommunityGreeter.follow_shoutout = _follow_shoutout

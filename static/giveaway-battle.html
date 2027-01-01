@@ -7,6 +7,106 @@
   html,body{margin:0;padding:0;background:transparent;overflow:hidden;height:100%}
   canvas{display:block;width:100vw;height:100vh}
 </style>
+<!--N1GHT-I18N-->
+<script>
+/* Preklad widgetu: server vloží window.__N1GHT_I18N__={language,dict}
+   namiesto komentára vyššie; bez neho (SK) sa nič nemení. Prekladá
+   sa len presná zhoda / šablóna {placeholder} zo slovníka, takže
+   mená, cena a iné dáta používateľa ostávajú nedotknuté. */
+(function(){
+"use strict";
+var payload=window.__N1GHT_I18N__||{};
+var dict=payload.dict||{};
+if(payload.language)document.documentElement.lang=payload.language;
+var keys=Object.keys(dict);
+if(!keys.length)return;
+var normalized={},patterns=[];
+function norm(s){return s.replace(/\s+/g," ").trim();}
+keys.forEach(function(key){
+  if(key.indexOf("{")===-1){normalized[norm(key)]=dict[key];return;}
+  var names=[],re=key.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")
+    .replace(/\\\{([A-Za-z_][A-Za-z0-9_]*)\\\}/g,function(m,name){
+      names.push(name);return "(.+?)";});
+  patterns.push({re:new RegExp("^"+re+"$"),names:names,value:dict[key]});
+});
+function tr(text){
+  if(typeof text!=="string"||!text)return text;
+  if(Object.prototype.hasOwnProperty.call(dict,text))return dict[text];
+  var n=norm(text);
+  if(Object.prototype.hasOwnProperty.call(normalized,n))
+    return normalized[n];
+  for(var i=0;i<patterns.length;i++){
+    var p=patterns[i],m=p.re.exec(text);
+    if(m){
+      var values={};
+      p.names.forEach(function(name,j){values[name]=m[j+1];});
+      return p.value.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g,
+        function(all,name){
+          return Object.prototype.hasOwnProperty.call(values,name)
+            ?values[name]:all;});
+    }
+  }
+  return text;
+}
+window.__N1GHT_TR__=tr;
+/* Canvas (giveaway battle): texty sa kreslia, nie sú v DOM. */
+if(window.CanvasRenderingContext2D){
+  var proto=CanvasRenderingContext2D.prototype;
+  ["fillText","strokeText","measureText"].forEach(function(method){
+    var original=proto[method];
+    if(typeof original!=="function")return;
+    proto[method]=function(text){
+      var args=Array.prototype.slice.call(arguments);
+      args[0]=tr(String(text));
+      return original.apply(this,args);
+    };
+  });
+}
+var applying=false;
+function translateNode(node){
+  if(node.nodeType===3){
+    var parent=node.parentNode;
+    if(!parent||parent.nodeName==="SCRIPT"||parent.nodeName==="STYLE")
+      return;
+    var raw=node.nodeValue;
+    var m=raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    if(!m||!m[2])return;
+    var out=tr(m[2]);
+    if(out!==m[2])node.nodeValue=m[1]+out+m[3];
+    return;
+  }
+  if(node.nodeType!==1)return;
+  ["title","placeholder","aria-label","alt"].forEach(function(attr){
+    var value=node.getAttribute&&node.getAttribute(attr);
+    if(value){var out=tr(value);if(out!==value)node.setAttribute(attr,out);}
+  });
+  for(var child=node.firstChild;child;child=child.nextSibling)
+    translateNode(child);
+}
+function translateAll(){
+  if(applying||!document.body)return;
+  applying=true;
+  try{
+    if(document.title)document.title=tr(document.title);
+    translateNode(document.body);
+  }finally{applying=false;}
+}
+if(document.readyState==="loading")
+  document.addEventListener("DOMContentLoaded",translateAll);
+else translateAll();
+new MutationObserver(function(mutations){
+  if(applying)return;
+  applying=true;
+  try{
+    mutations.forEach(function(mutation){
+      if(mutation.type==="characterData")translateNode(mutation.target);
+      if(mutation.addedNodes)mutation.addedNodes.forEach(translateNode);
+    });
+  }finally{applying=false;}
+}).observe(document.documentElement,
+  {childList:true,subtree:true,characterData:true});
+})();
+</script>
 </head>
 <body>
 <canvas id="c" width="1280" height="720"></canvas>

@@ -4,7 +4,7 @@ import unittest
 from n1ght_stream_bot import updater
 
 
-def fake_release(tag="v2026.12.31.2"):
+def fake_release(tag="v1.1.0"):
     return {
         "tag_name": tag,
         "html_url": "https://github.com/WanderingAdventurer88/"
@@ -23,22 +23,21 @@ def fake_release(tag="v2026.12.31.2"):
 
 class VersionTests(unittest.TestCase):
     def test_parse(self):
+        self.assertEqual(updater.parse_version("v1.1.0"), (1, 1, 0))
+        # Staré dátumové verzie sa mapujú na sémantické.
         self.assertEqual(updater.parse_version("v2026.12.31.2"),
-                         (2026, 12, 31, 2))
-        self.assertEqual(updater.parse_version("2026.12.31"),
-                         (2026, 12, 31))
+                         (1, 0, 0))
+        self.assertEqual(updater.parse_version("v2026.12.31.3"),
+                         (1, 1, 0))
 
     def test_is_newer(self):
-        self.assertTrue(updater.is_newer("2026.12.31.2",
-                                         "2026.12.31.1"))
-        self.assertTrue(updater.is_newer("2027.1.1.1",
-                                         "2026.12.31.9"))
-        self.assertFalse(updater.is_newer("2026.12.31.1",
-                                          "2026.12.31.1"))
-        self.assertFalse(updater.is_newer("2026.12.30.9",
-                                          "2026.12.31.1"))
-        self.assertTrue(updater.is_newer("2026.12.31.1",
-                                         "2026.12.31"))
+        self.assertTrue(updater.is_newer("1.1.0", "1.0.0"))
+        # Prechod zo starej dátumovej verzie na sémantickú.
+        self.assertTrue(updater.is_newer("1.1.0", "2026.12.31.2"))
+        self.assertTrue(updater.is_newer("2026.12.31.3",
+                                         "2026.12.31.2"))
+        self.assertFalse(updater.is_newer("1.0.0", "2026.12.31.2"))
+        self.assertFalse(updater.is_newer("1.1.0", "1.1.0"))
 
 
 class CheckTests(unittest.TestCase):
@@ -50,9 +49,9 @@ class CheckTests(unittest.TestCase):
 
     def test_newer_release_sets_banner_state(self):
         state = updater.check_for_update(
-            fetch=lambda url: fake_release("v2999.1.1.1"))
+            fetch=lambda url: fake_release("v9.9.9"))
         self.assertTrue(state["update_available"])
-        self.assertEqual(state["latest"], "2999.1.1.1")
+        self.assertEqual(state["latest"], "9.9.9")
         self.assertIn("releases/tag", state["release_url"])
 
     def test_same_version_no_banner(self):
@@ -70,7 +69,7 @@ class CheckTests(unittest.TestCase):
 
     def test_parse_release_assets(self):
         release = updater.parse_release(fake_release())
-        self.assertEqual(release["version"], "2026.12.31.2")
+        self.assertEqual(release["version"], "1.1.0")
         self.assertEqual(release["digest"], "a" * 64)
         self.assertTrue(release["checksum_url"].endswith("/sum"))
 

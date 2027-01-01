@@ -4,9 +4,15 @@ Binárne ikony nie sú v repozitári, preto ich GitHub Actions
 vyrobí pred PyInstaller buildom: čierno-červené N1GHT logo
 a jednoduché ikony sietí pre socials widget.
 """
+import base64
+import io
+import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from logo_data import LOGO_PNG_B64  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 BLACK = (10, 10, 12, 255)
@@ -24,17 +30,18 @@ def _font(size: int):
 
 
 def logo(size: int) -> Image.Image:
+    """Naše N1GHT logo na tmavom pozadí (ikona appky)."""
     img = Image.new("RGBA", (size, size), BLACK)
     draw = ImageDraw.Draw(img)
-    # Červený oblúk dole ako žiara loga.
-    draw.ellipse([-size * 0.3, size * 0.45, size * 1.3, size * 1.5],
-                  fill=(120, 10, 35, 255))
-    draw.ellipse([-size * 0.2, size * 0.58, size * 1.2, size * 1.45],
-                  fill=RED)
-    font = _font(int(size * 0.52))
-    draw.text((size / 2, size * 0.42), "N", font=font, fill=WHITE,
-              anchor="mm", stroke_width=max(1, size // 64),
-              stroke_fill=BLACK)
+    # Jemná červená žiara dole ako v N1GHT farbách.
+    draw.ellipse([-size * 0.3, size * 0.78, size * 1.3, size * 1.6],
+                  fill=(70, 6, 22, 255))
+    src = Image.open(io.BytesIO(
+        base64.b64decode(LOGO_PNG_B64))).convert("RGBA")
+    pad = int(size * 0.06)
+    inner = size - 2 * pad
+    src = src.resize((inner, inner), Image.LANCZOS)
+    img.alpha_composite(src, (pad, pad))
     return img
 
 

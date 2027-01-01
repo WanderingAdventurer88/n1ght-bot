@@ -363,6 +363,9 @@ class _WebSocket:
             header += bytes([0x80 | 127]) + struct.pack(">Q", length)
         self.sock.sendall(header + mask + masked)
 
+    def send_text(self, text: str) -> None:
+        self._send_frame(0x1, text.encode("utf-8"))
+
     def close(self) -> None:
         try:
             self.sock.close()
@@ -576,7 +579,8 @@ class TwitchAdapter:
                 platform="twitch",
                 user=event.get("chatter_user_name", "?"),
                 text=event.get("message", {}).get("text", ""),
-                roles=badges, message_id=event.get("message_id", "")))
+                roles=badges, message_id=event.get("message_id", ""),
+                user_id=str(event.get("chatter_user_id", ""))))
         else:
             self.on_event("twitch", meta.get("subscription_type", ""), event)
 
@@ -702,10 +706,18 @@ class YouTubeAdapter:
 
     API = "https://www.googleapis.com/youtube/v3"
 
-    def __init__(self, on_message, on_event):
+    def __init__(self, on_message, on_event, on_log=None):
         self.on_message, self.on_event = on_message, on_event
+        self.on_log = on_log
         self.quota_used = 0
         self._stop = threading.Event()
+        self._seen_ids: set[str] = set()
+
+    def _log(self, text: str) -> None:
+        if self.on_log:
+            self.on_log(text)
+        else:
+            log.info(text)
 
     @property
     def token(self) -> str:
@@ -744,7 +756,8 @@ class YouTubeAdapter:
 
     def send(self, text: str) -> bool:
         if not self.token or not self.live_chat_id:
-            log.info("[youtube] (bez tokenu, neodoslané) %s", text)
+            self._log("[youtube] správa neodoslaná – chýba token "
+                      "alebo nebeží livestream.")
             return False
         status, _ = request_json("POST", f"{self.API}/liveChat/messages?part=snippet",
                                  token=self.token, body={"snippet": {
@@ -773,6 +786,7 @@ class YouTubeAdapter:
 
     def run_forever(self) -> None:
         page_token = ""
+        first_poll = True
         while not self._stop.is_set():
             if not self.token:
                 self._stop.wait(15)  # čaká na pripojenie v Setup obrazovke
@@ -781,7 +795,11 @@ class YouTubeAdapter:
                 found = self.find_live_chat_id()
                 if found:
                     self.live_chat_id = found
-                    log.info("YouTube liveChatId nájdené automaticky.")
+                    page_token = ""
+                    first_poll = True
+                    self._seen_ids = set()
+                    self._log("[youtube] livestream nájdený, "
+                              "live chat beží – príkazy majú fungovať.")
                 else:
                     self._stop.wait(60)  # stream ešte nebeží
                     continue
@@ -794,10 +812,41 @@ class YouTubeAdapter:
             if status != 200:
                 if status in (403, 404):  # chat skončil / stream sa reštartoval
                     self.live_chat_id = ""
+                    page_token = ""
+                    first_poll = True
+                    self._log(f"[youtube] live chat nedostupný "
+                              f"(HTTP {status}) – čakám na livestream. "
+                              "Ak stream beží, skontroluj pripojenie "
+                              "YouTube v Setupe a kvótu API.")
                 self._stop.wait(30)
                 continue
-            for item in data.get("items", []):
+            items = data.get("items", [])
+            if first_poll:
+                # Prvý dotaz vráti históriu chatu – príkazy z nej sa
+                # nesmú vykonať znova, len si zapamätaj page token.
+                first_poll = False
+                self._seen_ids = {str(i.get("id", "")) for i in items}
+                items = []
+            for item in items:
+                if str(item.get("id", "")) in self._seen_ids:
+                    continue
+                self._seen_ids.add(str(item.get("id", "")))
                 snippet, author = item.get("snippet", {}), item.get("authorDetails", {})
+                # Vlastné správy (kanál streamera/bota) ignoruj.
+                own_channel = env("YOUTUBE_CHANNEL_ID")
+                if own_channel and author.get("channelId") == own_channel:
+                    continue
+                msg_type = snippet.get("type", "textMessageEvent")
+                if msg_type in ("newSponsorEvent", "superChatEvent",
+                                "superStickerEvent"):
+                    self.on_event("youtube", msg_type, {
+                        "subscriber": {"username": author.get(
+                            "displayName", "?")},
+                        "follower": {"username": author.get(
+                            "displayName", "?")}})
+                    continue
+                if msg_type != "textMessageEvent":
+                    continue
                 roles = []
                 if author.get("isChatOwner"):
                     roles.append("owner")
@@ -812,7 +861,10 @@ class YouTubeAdapter:
                 self.on_message(ChatMessage(
                     platform="youtube", user=author.get("displayName", "?"),
                     text=snippet.get("displayMessage", ""), roles=roles,
-                    message_id=item.get("id", "")))
+                    message_id=item.get("id", ""),
+                    user_id=str(author.get("channelId", ""))))
+            if len(self._seen_ids) > 5000:
+                self._seen_ids = set(list(self._seen_ids)[-2000:])
             page_token = data.get("nextPageToken", page_token)
             # rešpektuj pollingIntervalMillis od API (kvóta)
             wait = max(5, int(data.get("pollingIntervalMillis", 10000)) / 1000)

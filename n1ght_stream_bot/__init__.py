@@ -1,2 +1,2 @@
 """N1GHT stream bot – Kick / Twitch / YouTube."""
-__version__ = "2026.12.31.2"
+__version__ = "1.1.0"

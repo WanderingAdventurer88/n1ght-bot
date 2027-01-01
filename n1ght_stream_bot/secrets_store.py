@@ -27,7 +27,9 @@ SETUP_FIELDS: list[tuple[str, str, bool]] = [
     ("TWITCH_BROADCASTER_ID", "Twitch ID tvojho kanála (doplní sa samo)", False),
     ("YOUTUBE_CLIENT_ID", "YouTube (Google) Client ID", False),
     ("YOUTUBE_CLIENT_SECRET", "YouTube (Google) Client Secret", True),
-    ("DISCORD_WEBHOOK_URL", "Discord webhook URL", True),
+    ("DISCORD_WEBHOOK_URL", "Discord webhook URL (clip/oznámenia)", True),
+    ("DISCORD_CLIENT_ID", "Discord Application ID (pre invite link)", False),
+    ("DISCORD_BOT_TOKEN", "Discord bot token (modul, len lokálne)", True),
 ]
 
 # Tokeny, ktoré spravuje OAuth flow (GUI ich len zobrazuje ako stav)
@@ -38,7 +40,7 @@ TOKEN_KEYS = [
     "TWITCH_ACCESS_TOKEN", "TWITCH_REFRESH_TOKEN", "TWITCH_TOKEN_EXPIRES_AT",
     "TWITCH_BOT_USER_ID",
     "YOUTUBE_ACCESS_TOKEN", "YOUTUBE_REFRESH_TOKEN", "YOUTUBE_TOKEN_EXPIRES_AT",
-    "YOUTUBE_LIVE_CHAT_ID",
+    "YOUTUBE_LIVE_CHAT_ID", "YOUTUBE_CHANNEL_ID",
 ]
 
 

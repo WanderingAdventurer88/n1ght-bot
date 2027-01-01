@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="sk"><head><meta charset="utf-8">
+<title>N1GHT Bot – cieľ followerov</title>
+<style>
+body{margin:0;background:transparent;font-family:system-ui,Segoe UI,Arial,sans-serif;overflow:hidden}
+#box{margin:10px;background:rgba(10,10,12,.85);border:1px solid rgba(225,29,72,.6);
+border-radius:14px;padding:14px 18px;color:#fff;box-shadow:0 0 30px rgba(225,29,72,.25)}
+#label{font-size:20px;font-weight:700;letter-spacing:.5px}
+#label span{color:#e11d48}
+#nums{float:right;font-size:20px;font-weight:700;color:#fda4af}
+#bar{clear:both;margin-top:10px;height:18px;background:#26262f;border-radius:99px;overflow:hidden}
+#fill{height:100%;width:0;border-radius:99px;
+background:linear-gradient(90deg,#881337,#e11d48,#fb7185);
+transition:width .8s ease;box-shadow:0 0 16px rgba(225,29,72,.8)}
+</style><!--N1GHT-I18N-->
+<script>
+/* Preklad widgetu: server vloží window.__N1GHT_I18N__={language,dict}
+   namiesto komentára vyššie; bez neho (SK) sa nič nemení. Prekladá
+   sa len presná zhoda / šablóna {placeholder} zo slovníka, takže
+   mená, cena a iné dáta používateľa ostávajú nedotknuté. */
+(function(){
+"use strict";
+var payload=window.__N1GHT_I18N__||{};
+var dict=payload.dict||{};
+if(payload.language)document.documentElement.lang=payload.language;
+var keys=Object.keys(dict);
+if(!keys.length)return;
+var normalized={},patterns=[];
+function norm(s){return s.replace(/\s+/g," ").trim();}
+keys.forEach(function(key){
+  if(key.indexOf("{")===-1){normalized[norm(key)]=dict[key];return;}
+  var names=[],re=key.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")
+    .replace(/\\\{([A-Za-z_][A-Za-z0-9_]*)\\\}/g,function(m,name){
+      names.push(name);return "(.+?)";});
+  patterns.push({re:new RegExp("^"+re+"$"),names:names,value:dict[key]});
+});
+function tr(text){
+  if(typeof text!=="string"||!text)return text;
+  if(Object.prototype.hasOwnProperty.call(dict,text))return dict[text];
+  var n=norm(text);
+  if(Object.prototype.hasOwnProperty.call(normalized,n))
+    return normalized[n];
+  for(var i=0;i<patterns.length;i++){
+    var p=patterns[i],m=p.re.exec(text);
+    if(m){
+      var values={};
+      p.names.forEach(function(name,j){values[name]=m[j+1];});
+      return p.value.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g,
+        function(all,name){
+          return Object.prototype.hasOwnProperty.call(values,name)
+            ?values[name]:all;});
+    }
+  }
+  return text;
+}
+window.__N1GHT_TR__=tr;
+/* Canvas (giveaway battle): texty sa kreslia, nie sú v DOM. */
+if(window.CanvasRenderingContext2D){
+  var proto=CanvasRenderingContext2D.prototype;
+  ["fillText","strokeText","measureText"].forEach(function(method){
+    var original=proto[method];
+    if(typeof original!=="function")return;
+    proto[method]=function(text){
+      var args=Array.prototype.slice.call(arguments);
+      args[0]=tr(String(text));
+      return original.apply(this,args);
+    };
+  });
+}
+var applying=false;
+function translateNode(node){
+  if(node.nodeType===3){
+    var parent=node.parentNode;
+    if(!parent||parent.nodeName==="SCRIPT"||parent.nodeName==="STYLE")
+      return;
+    var raw=node.nodeValue;
+    var m=raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    if(!m||!m[2])return;
+    var out=tr(m[2]);
+    if(out!==m[2])node.nodeValue=m[1]+out+m[3];
+    return;
+  }
+  if(node.nodeType!==1)return;
+  ["title","placeholder","aria-label","alt"].forEach(function(attr){
+    var value=node.getAttribute&&node.getAttribute(attr);
+    if(value){var out=tr(value);if(out!==value)node.setAttribute(attr,out);}
+  });
+  for(var child=node.firstChild;child;child=child.nextSibling)
+    translateNode(child);
+}
+function translateAll(){
+  if(applying||!document.body)return;
+  applying=true;
+  try{
+    if(document.title)document.title=tr(document.title);
+    translateNode(document.body);
+  }finally{applying=false;}
+}
+if(document.readyState==="loading")
+  document.addEventListener("DOMContentLoaded",translateAll);
+else translateAll();
+new MutationObserver(function(mutations){
+  if(applying)return;
+  applying=true;
+  try{
+    mutations.forEach(function(mutation){
+      if(mutation.type==="characterData")translateNode(mutation.target);
+      if(mutation.addedNodes)mutation.addedNodes.forEach(translateNode);
+    });
+  }finally{applying=false;}
+}).observe(document.documentElement,
+  {childList:true,subtree:true,characterData:true});
+})();
+</script>
+</head><body>
+<div id="box"><div id="nums">0 / 100</div><div id="label">Cieľ <span>followerov</span></div>
+<div id="bar"><div id="fill"></div></div></div>
+<script>
+// OBS Browser Source: http://127.0.0.1:8765/follower-goal (520x120)
+async function poll(){
+  try{
+    const r=await fetch('/api/follower-goal/state');
+    if(r.ok){
+      const d=await r.json();
+      document.getElementById('box').style.display=d.enabled?'':'none';
+      document.getElementById('label').textContent=d.label;
+      document.getElementById('nums').textContent=d.current+' / '+d.goal;
+      document.getElementById('fill').style.width=d.percent+'%';
+    }
+  }catch(e){}
+  setTimeout(poll,15000);
+}
+poll();
+</script></body></html>

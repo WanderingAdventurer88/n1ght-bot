@@ -36,7 +36,7 @@ KICK_SCOPES = ("user:read channel:read chat:write moderation:ban "
                "moderation:chat_message:manage events:subscribe")
 TWITCH_SCOPES = ("user:bot user:read:chat user:write:chat "
                  "moderator:manage:chat_messages moderator:manage:banned_users "
-                 "moderator:read:followers")
+                 "moderator:read:followers clips:edit")
 YOUTUBE_SCOPES = "https://www.googleapis.com/auth/youtube.force-ssl"
 
 KICK_EVENTS = ["chat.message.sent", "channel.followed",
@@ -275,6 +275,15 @@ def _after_connect(platform: str) -> None:
                 log.warning("ID Twitch kanála %s sa nepodarilo zistiť "
                             "(HTTP %s) – adaptér to skúsi znova pri "
                             "štarte.", slug, status)
+        elif platform == "youtube":
+            status, data = request_json(
+                "GET", "https://www.googleapis.com/youtube/v3/"
+                "channels?part=id&mine=true",
+                token=env("YOUTUBE_ACCESS_TOKEN"))
+            items = data.get("items") or []
+            if status == 200 and items and items[0].get("id"):
+                secrets_store.save_values(
+                    {"YOUTUBE_CHANNEL_ID": str(items[0]["id"])})
     except Exception as exc:  # doplnenie ID nesmie zhodiť pripojenie
         log.warning("Doplnenie ID po pripojení %s zlyhalo: %s", platform, exc)
 

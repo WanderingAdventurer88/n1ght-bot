@@ -8,11 +8,15 @@ import time
 from collections import deque
 
 from .adapters import KickAdapter, TwitchAdapter, YouTubeAdapter
+from .clips import ClipService
+from .discord_module import DiscordModule
+from .follower_goal import FollowerGoal
 from .config import env, load_config, save_config, server_mode
 from .engine import ChatMessage, CommandEngine, Moderator, TimerEngine
 from .features import InteractiveEngine
 from .greetings import CommunityGreeter
 from .http_util import request_json
+from .i18n import bot_language, t, translate_message
 from .oauth import TunnelManager, token_watcher
 from .outro import OutroManager
 from .widgets import WidgetManager
@@ -36,10 +40,19 @@ class N1ghtStreamBot:
                 self.handle_message, self.handle_event, on_log=self.log,
                 channel_slug=lambda: self.config["platforms"]
                 .get("twitch", {}).get("channel", "")),
-            "youtube": YouTubeAdapter(self.handle_message, self.handle_event),
+            "youtube": YouTubeAdapter(self.handle_message,
+                                      self.handle_event,
+                                      on_log=self.log),
         }
         self.interactive = InteractiveEngine(self.config)
         self.outro = OutroManager()
+        self.clips = ClipService(
+            config_provider=lambda: self.config)
+        # Discord modul pre verejných používateľov (vlastný token);
+        # Ladislavov vlastný Discord bot beží inde, tohto sa netýka.
+        self.discord = DiscordModule(lambda: self.config,
+                                     on_log=self.log)
+        self.follower_goal = FollowerGoal(lambda: self.config)
         self._rebuild_engines()
         self._threads: list[threading.Thread] = []
         self._stop = threading.Event()
@@ -55,10 +68,16 @@ class N1ghtStreamBot:
         # a cooldowny v pamäti – pri reloadu configu ho nevytváraj
         # znova, inak by sa cooldowny resetli.
         if getattr(self, "greeter", None) is None:
-            self.greeter = CommunityGreeter()
-        self.commands = CommandEngine(self.config.get("commands", []))
-        self.moderator = Moderator(self.config.get("moderation", {}))
-        self.timers = TimerEngine(self.config.get("timers", []))
+            self.greeter = CommunityGreeter(
+                config_provider=lambda: self.config)
+        provider = lambda: self.config  # noqa: E731
+        self.commands = CommandEngine(
+            self.config.get("commands", []), config_provider=provider)
+        self.moderator = Moderator(
+            self.config.get("moderation", {}),
+            config_provider=provider)
+        self.timers = TimerEngine(
+            self.config.get("timers", []), config_provider=provider)
 
     def reload_config(self) -> None:
         self.config = load_config()
@@ -131,17 +150,28 @@ class N1ghtStreamBot:
         if result.action != "allow":
             self.log(f"[{msg.platform}] moderácia {result.action} @{msg.user}: {result.reason}")
             if result.action == "delete":
-                adapter.delete_message(msg.message_id)
+                if not adapter.delete_message(msg.message_id):
+                    self.log(f"[{msg.platform}] zmazanie správy "
+                             f"@{msg.user} sa nepodarilo (bot musí "
+                             f"byť moderátor; YouTube mazanie vyžaduje "
+                             f"moderátora live chatu).")
             elif result.action == "timeout":
                 adapter.delete_message(msg.message_id)
-                adapter.timeout("", int(self.config["moderation"].get("timeout_seconds", 60)), result.reason)
+                if not adapter.timeout(
+                        msg.user_id,
+                        int(self.config["moderation"].get(
+                            "timeout_seconds", 60)), result.reason):
+                    self.log(f"[{msg.platform}] timeout @{msg.user} "
+                             f"sa nepodarilo (chýba ID používateľa "
+                             f"alebo oprávnenie moderátora).")
             if result.warning:
                 adapter.send(result.warning)
             return
         # Uvítanie nového diváka pri jeho prvej správe (raz, @menom).
         # Moderátori, majiteľ kanála a bot účet sa nevítajú.
         if getattr(self, "greeter", None) is None:
-            self.greeter = CommunityGreeter()
+            self.greeter = CommunityGreeter(
+                config_provider=lambda: self.config)
         channel = self.config["platforms"].get(
             msg.platform, {}).get("channel", "")
         welcome = self.greeter.welcome_for(
@@ -155,6 +185,10 @@ class N1ghtStreamBot:
             else:
                 self.log(f"[{msg.platform}] uvítanie @{msg.user} sa "
                          f"nepodarilo odoslať (pozri Logy vyššie).")
+        self.interactive.note_activity(msg)
+        if msg.text.strip().lower().split()[:1] == ["!clip"]:
+            self._handle_clip(msg)
+            return
         reply = self.interactive.handle(msg) or self.commands.handle(msg)
         if reply:
             if adapter.send(self._command_reply(msg, reply)):
@@ -167,6 +201,26 @@ class N1ghtStreamBot:
             self.log(f"[{msg.platform}] príkaz od @{msg.user} prijatý, ale bez "
                      f"odpovede (neznámy príkaz, cooldown alebo vypnutý príkaz "
                      f"pre túto platformu).")
+
+    def _handle_clip(self, msg: ChatMessage) -> None:
+        """!clip v samostatnom vlákne, aby API nezablokovalo chat."""
+        settings = self.config.get("clips", {})
+
+        def work():
+            ok, text, url = self.clips.create(msg, settings)
+            if text:
+                self.adapters[msg.platform].send(
+                    self._command_reply(msg, text))
+                self.log(f"[{msg.platform}] !clip od @{msg.user}: "
+                         f"{'ok ' + url if ok else text}")
+            if ok and url and settings.get("discord_webhook") and \
+                    self.config.get("notifications", {}).get(
+                        "discord_webhook_enabled"):
+                self._discord_notify(t(
+                    "🎬 Nový klip od @{user}: {url}",
+                    bot_language(self.config), user=msg.user, url=url))
+
+        threading.Thread(target=work, name="clip", daemon=True).start()
 
     # ------------------------------------------------------------ udalosti
     def handle_event(self, platform: str, event_type: str, payload: dict) -> None:
@@ -184,7 +238,8 @@ class N1ghtStreamBot:
         # priamo do chatu platformy, odkiaľ raid prišiel (Twitch
         # EventSub channel.raid; Kick raid webhook oficiálne nemá).
         if getattr(self, "greeter", None) is None:
-            self.greeter = CommunityGreeter()
+            self.greeter = CommunityGreeter(
+                config_provider=lambda: self.config)
         raid_text = self.greeter.raid_shoutout(
             platform, event_type, payload,
             self.config.get("raid_shoutout", {}))
@@ -198,21 +253,46 @@ class N1ghtStreamBot:
             if notes.get("discord_webhook_enabled"):
                 self._discord_notify(f"🚨 **{platform}** – {raid_text}")
             return
+        # Shoutout pri followe s odkazom (Twitch EventSub, Kick
+        # webhook). Keď sa pošle, duplicitné poďakovanie nižšie
+        # sa pre Kick preskočí.
+        follow_text = self.greeter.follow_shoutout(
+            platform, event_type, payload,
+            self.config.get("shoutout", {}))
+        if follow_text:
+            self.log(f"[{platform}] {follow_text}")
+            if self.adapters[platform].send(follow_text):
+                self.log(f"[{platform}] follow shoutout odoslaný")
+            else:
+                self.log(f"[{platform}] follow shoutout sa "
+                         f"nepodarilo odoslať (pozri Logy vyššie).")
+            if notes.get("discord_webhook_enabled"):
+                self._discord_notify(f"💜 **{platform}** – {follow_text}")
+            return
         user = (payload.get("follower", {}) or payload.get("subscriber", {})
                 or payload.get("gifter", {}) or {}).get("username", "?")
         template = ""
+        target = ""
         if "follow" in event_type:
             template = notes.get("kick_follow", "")
         elif "gift" in event_type:
             template = notes.get("kick_gift", "")
             target = (payload.get("giftees") or [{}])[0].get("username", "?")
-            template = template.replace("{target}", target)
         elif "subscription" in event_type or "subscribe" in event_type:
             template = notes.get("kick_sub", "")
-        text = template.replace("{user}", user) if template else f"Udalosť {event_type}: @{user}"
+        # Preklad pred dosadením {user}/{target}: nezmenená
+        # predvolená notifikácia sa preloží, vlastná ostane.
+        lang = bot_language(self.config)
+        if template:
+            text = (translate_message(template, lang)
+                    .replace("{target}", target)
+                    .replace("{user}", user))
+        else:
+            text = t("Udalosť {event_type}: @{user}", lang,
+                     event_type=event_type, user=user)
         self.log(f"[{platform}] {text}")
-        if platform == "kick":
-            self.adapters["kick"].send(text)
+        if platform in ("kick", "youtube"):
+            self.adapters[platform].send(text)
         if notes.get("discord_webhook_enabled"):
             self._discord_notify(f"🔴 **{platform}** – {text}")
 
@@ -295,6 +375,9 @@ class N1ghtStreamBot:
             thread.start()
             self._threads.append(thread)
         threading.Thread(target=self._timer_loop, name="timers", daemon=True).start()
+        # Discord modul: bez tokenu/zapnutia len čaká, nič neposiela.
+        threading.Thread(target=self.discord.run_forever,
+                         name="discord-module", daemon=True).start()
         threading.Thread(target=token_watcher, args=(self._stop,),
                          name="token-refresh", daemon=True).start()
         # Widgety (Spotify) so zapnutým autostartom štartujú s botom
@@ -352,6 +435,7 @@ class N1ghtStreamBot:
     def shutdown(self) -> None:
         """Ukončenie bota – widgety a tunel skončia spolu s ním."""
         self._stop.set()
+        self.discord.stop()
         self.widgets.stop_all()
         self.tunnel.stop()
 
@@ -363,6 +447,14 @@ class N1ghtStreamBot:
                 for message in self.timers.due(platform):
                     adapter.send(message)
                     self.log(f"[{platform}] časovaná správa odoslaná")
+            awarded = self.interactive.poll_loyalty()
+            if awarded:
+                self.log(f"Loyalty: body pripísané {awarded} "
+                         f"aktívnym divákom.")
+            try:
+                self.discord.check_live()
+            except Exception as exc:  # live kontrola nesmie zhodiť slučku
+                self.log(f"[discord] live kontrola zlyhala: {exc}")
             for message in self.interactive.giveaway.poll_announcements():
                 self.announce(message)
             # Minihry: vypršané duely/kvízy a žrebovanie lotérie.
@@ -382,6 +474,8 @@ class N1ghtStreamBot:
                 for name, adapter in self.adapters.items()
             },
             "interactive": self.interactive.status(),
+            "discord": self.discord.status(),
+            "follower_goal": self.follower_goal.state(),
             "outro": self.outro.status(),
             "widgets": self.widgets.status(),
             "tunnel_autostart": self.tunnel_autostart(),

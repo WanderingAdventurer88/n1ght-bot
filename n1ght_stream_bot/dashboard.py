@@ -16,14 +16,66 @@ import logging
 import math
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
-from . import __version__, auth, desktop, importer, oauth, qr, secrets_store, updater
+from . import (__version__, auth, desktop, i18n, importer, oauth,
+               patch_notes, qr, secrets_store, updater)
 from .bot import N1ghtStreamBot
-from .config import load_config, resource_dir, save_config, server_mode
+from .config import (CONFIG_PATH, app_dir, load_config, resource_dir,
+                     save_config, server_mode)
 
 log = logging.getLogger("n1ght-stream-bot")
 STATIC = resource_dir() / "static"
+
+# Kľúče API odpovedí, ktorých text vidí používateľ a prekladá sa
+# podľa jazyka appky. Dáta používateľa (config, logy, mená) sa
+# neprekladajú – preto sa niektoré cesty z prekladu vynechávajú.
+_TRANSLATE_KEYS = {"message", "error", "label", "description",
+                   "detail", "state", "source"}
+_NO_TRANSLATE_PATHS = {"/api/config", "/api/status", "/api/outro/state",
+                       "/api/giveaway/battle-state",
+                       "/api/sound-alerts/state",
+                       "/api/socials/config"}
+
+
+def _translate_payload(data, language: str):
+    if language == i18n.DEFAULT_LANGUAGE:
+        return data
+    if isinstance(data, dict):
+        return {key: (i18n.translate_message(value, language)
+                      if key in _TRANSLATE_KEYS
+                      and isinstance(value, str)
+                      else _translate_payload(value, language))
+                for key, value in data.items()}
+    if isinstance(data, list):
+        return [_translate_payload(item, language) for item in data]
+    return data
+
+
+THEMES = ("moderny", "neon", "minimal", "kokpit")
+
+
+def normalize_theme(value) -> str:
+    theme = str(value or "").strip().lower()
+    return theme if theme in THEMES else "moderny"
+
+
+def _inject_i18n(html: bytes, config: dict | None = None) -> bytes:
+    """Vlož jazyk + slovník do stránky (dashboard aj OBS widgety)."""
+    marker = b"<!--N1GHT-I18N-->"
+    if marker not in html:
+        return html
+    cfg = config or load_config()
+    payload = json.dumps(i18n.frontend_payload(cfg),
+                         ensure_ascii=False).replace("</", "<\\/")
+    theme = normalize_theme((cfg.get("app") or {}).get("theme"))
+    script = (f"<script>window.__N1GHT_I18N__={payload};"
+              f"window.__N1GHT_THEME__={json.dumps(theme)};</script>"
+              .encode())
+    html = html.replace(b'<html lang="sk">',
+                        f'<html lang="sk" data-theme="{theme}">'.encode(), 1)
+    return html.replace(marker, script, 1)
+
 
 # Verejné cesty bez prihlásenia. /webhook/kick overuje RSA podpis,
 # /oauth/* jednorazový state; zvyšok sú len statické PWA súbory
@@ -43,56 +95,61 @@ _STATIC_TYPES = {
 
 
 def _oauth_result_page(ok: bool, message: str) -> bytes:
+    language = i18n.ui_language(load_config())
     color = "#22c55e" if ok else "#e11d48"
-    title = "Pripojené ✅" if ok else "Nepodarilo sa ❌"
-    return f"""<!doctype html><html lang="sk"><head><meta charset="utf-8">
+    title = i18n.t("Pripojené ✅" if ok else "Nepodarilo sa ❌", language)
+    message = i18n.translate_message(message, language)
+    back = i18n.t("Späť do aplikácie N1GHT Bot", language)
+    return f"""<!doctype html><html lang="{language}"><head><meta charset="utf-8">
 <title>N1GHT Bot</title></head>
 <body style="background:#0a0a0c;color:#f2f2f5;font-family:system-ui;text-align:center;padding:60px 20px">
 <h1 style="color:{color}">{title}</h1><p>{message}</p>
-<p><a href="/" style="color:#e11d48">Späť do aplikácie N1GHT Bot</a></p>
+<p><a href="/" style="color:#e11d48">{back}</a></p>
 </body></html>""".encode()
 
 
 def _login_page(mode: str) -> bytes:
+    language = i18n.ui_language(load_config())
+    _ = lambda text: i18n.t(text, language)  # noqa: E731
     # mode: "setup" (server režim, setup kód), "login" (heslo existuje),
     # "no-password" (cez tunel, heslo ešte nie je nastavené – nastaviť
     # sa dá len lokálne na PC, inak by si ho mohol nastaviť ktokoľvek).
     if mode == "no-password":
-        heading = "Najprv nastav heslo"
-        intro = ("Ovládanie z mobilu ešte nie je zapnuté. Na počítači "
-                 "otvor dashboard, v kategórii 🔌 Setup / Pripojenie "
-                 "nájdi 📱 Ovládanie z mobilu a nastav si heslo. "
-                 "Potom načítaj QR kód znova a prihlás sa.")
+        heading = _("Najprv nastav heslo")
+        intro = _("Ovládanie z mobilu ešte nie je zapnuté. Na počítači "
+                  "otvor dashboard, v kategórii 🔌 Setup / Pripojenie "
+                  "nájdi 📱 Ovládanie z mobilu a nastav si heslo. "
+                  "Potom načítaj QR kód znova a prihlás sa.")
         fields = ""
         endpoint = "/api/login"
-        button = "Rozumiem"
+        button = _("Rozumiem")
         payload = "{}"
     elif mode == "setup":
-        heading = "Vytvor si heslo"
-        intro = ("Dashboard beží nonstop a je dostupný cez internet, "
-                 "preto potrebuje heslo. Zadaj jednorazový setup kód, "
-                 "ktorý ti dal Jozif, a zvol si vlastné heslo.")
-        fields = """
-<label>Setup kód</label>
+        heading = _("Vytvor si heslo")
+        intro = _("Dashboard beží nonstop a je dostupný cez internet, "
+                  "preto potrebuje heslo. Zadaj jednorazový setup kód, "
+                  "ktorý ti dal Jozif, a zvol si vlastné heslo.")
+        fields = f"""
+<label>{_("Setup kód")}</label>
 <input id="code" autocomplete="one-time-code" required>
-<label>Nové heslo (aspoň 8 znakov)</label>
+<label>{_("Nové heslo (aspoň 8 znakov)")}</label>
 <input id="password" type="password" autocomplete="new-password" required>
-<label>Heslo ešte raz</label>
+<label>{_("Heslo ešte raz")}</label>
 <input id="password2" type="password" autocomplete="new-password" required>"""
         endpoint = "/api/setup-password"
-        button = "Nastaviť heslo a prihlásiť sa"
+        button = _("Nastaviť heslo a prihlásiť sa")
         payload = ("{code:code.value,password:password.value,"
                    "password2:password2.value}")
     else:
-        heading = "Prihlásenie"
-        intro = "Zadaj heslo dashboardu N1GHT Bot."
-        fields = """
-<label>Heslo</label>
+        heading = _("Prihlásenie")
+        intro = _("Zadaj heslo dashboardu N1GHT Bot.")
+        fields = f"""
+<label>{_("Heslo")}</label>
 <input id="password" type="password" autocomplete="current-password" required>"""
         endpoint = "/api/login"
-        button = "Prihlásiť sa"
+        button = _("Prihlásiť sa")
         payload = "{password:password.value}"
-    return f"""<!doctype html><html lang="sk"><head><meta charset="utf-8">
+    return f"""<!doctype html><html lang="{language}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a0a0c">
 <meta name="mobile-web-app-capable" content="yes">
@@ -131,8 +188,8 @@ $('form').addEventListener('submit',async e=>{{
    headers:{{'Content-Type':'application/json','X-N1GHT-Dashboard':'1'}},
    body:JSON.stringify({payload})}});
   const data=await r.json();
-  if(r.ok) location.href='/'; else $('msg').textContent=data.error||'Nepodarilo sa.';
- }}catch(err){{$('msg').textContent='Server neodpovedá, skús znova.';}}
+  if(r.ok) location.href='/'; else $('msg').textContent=data.error||{json.dumps(_('Nepodarilo sa.'), ensure_ascii=False)};
+ }}catch(err){{$('msg').textContent={json.dumps(_('Server neodpovedá, skús znova.'), ensure_ascii=False)};}}
 }});
 </script></body></html>""".encode()
 
@@ -244,6 +301,23 @@ def _setup_status(bot=None) -> dict:
     return status
 
 
+def _has_existing_data() -> bool:
+    """Či vedľa appky existujú dáta z predchádzajúcej inštalácie.
+
+    Rozlišuje čistú inštaláciu (okno „Čo je nové“ nevyskakuje) od
+    aktualizácie zo staršej verzie, ktorá si videnú verziu ešte
+    nepamätala.
+    """
+    root = app_dir()
+    return (CONFIG_PATH.exists() or (root / ".env").exists()
+            or (root / "points.json").exists())
+
+
+def _patch_notes_state() -> dict:
+    return patch_notes.state(load_config(),
+                             has_existing_data=_has_existing_data())
+
+
 def make_handler(bot: N1ghtStreamBot):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -264,6 +338,10 @@ def make_handler(bot: N1ghtStreamBot):
             self.wfile.write(body)
 
         def _json(self, code, data, extra_headers=None):
+            path = urlparse(self.path).path
+            if path not in _NO_TRANSLATE_PATHS:
+                data = _translate_payload(
+                    data, i18n.ui_language(load_config()))
             self._send(code, json.dumps(data, ensure_ascii=False).encode(),
                        "application/json; charset=utf-8", extra_headers)
 
@@ -367,7 +445,7 @@ def make_handler(bot: N1ghtStreamBot):
                 return
             if path == "/outro":
                 # OBS widget stránka (dáta idú cez /api/outro/state).
-                self._send(200, (STATIC / "outro.html").read_bytes(),
+                self._send(200, _inject_i18n((STATIC / "outro.html").read_bytes()),
                            "text/html; charset=utf-8")
                 return
             if path == "/api/outro/state":
@@ -381,7 +459,7 @@ def make_handler(bot: N1ghtStreamBot):
                 return
             if path == "/socials":
                 # OBS widget stránka (nastavenie cez /api/socials/config).
-                self._send(200, (STATIC / "socials.html").read_bytes(),
+                self._send(200, _inject_i18n((STATIC / "socials.html").read_bytes()),
                            "text/html; charset=utf-8")
                 return
             if path == "/api/socials/config":
@@ -411,7 +489,7 @@ def make_handler(bot: N1ghtStreamBot):
                 return
             if path == "/giveaway-battle":
                 # OBS widget stránka (bez dát; tie idú cez battle-state).
-                self._send(200, (STATIC / "giveaway-battle.html").read_bytes(),
+                self._send(200, _inject_i18n((STATIC / "giveaway-battle.html").read_bytes()),
                            "text/html; charset=utf-8")
                 return
             if path in ("/battle-sprites.js", "/battle-pixel.js"):
@@ -436,10 +514,53 @@ def make_handler(bot: N1ghtStreamBot):
                     self._json(403, {"error": "Battle widget funguje len "
                                               "lokálne na tomto počítači."})
                 return
+            if path == "/sound-alerts":
+                self._send(200, _inject_i18n((STATIC / "sound-alerts.html").read_bytes()),
+                           "text/html; charset=utf-8")
+                return
+            if path == "/api/sound-alerts/state":
+                if self._is_local():
+                    query = parse_qs(parsed.query)
+                    try:
+                        after = int((query.get("after") or ["0"])[0])
+                    except ValueError:
+                        after = 0
+                    self._json(200, bot.interactive.sound_alerts.state(after))
+                else:
+                    self._json(403, {"error": "Zvukové alerty fungujú "
+                                              "len lokálne na tomto počítači."})
+                return
+            if path.startswith("/api/sound-alerts/file/"):
+                # Vlastný zvukový súbor – len lokálne, názov sa hľadá
+                # medzi súbormi v priečinku sounds (nie cesta z URL).
+                if not self._is_local():
+                    self._json(403, {"error": "Len lokálne."})
+                    return
+                from .sound_alerts import AUDIO_EXTENSIONS
+                name = unquote(path.rsplit("/", 1)[-1])
+                file_path = bot.interactive.sound_alerts.custom_file(name)
+                if file_path is None:
+                    self._json(404, {"error": "Zvuk sa nenašiel."})
+                    return
+                self._send(200, file_path.read_bytes(),
+                           AUDIO_EXTENSIONS.get(
+                               file_path.suffix.lower(), "audio/mpeg"))
+                return
+            if path == "/follower-goal":
+                self._send(200, _inject_i18n((STATIC / "follower-goal.html").read_bytes()),
+                           "text/html; charset=utf-8")
+                return
+            if path == "/api/follower-goal/state":
+                if self._is_local() or self._authenticated():
+                    self._json(200, bot.follower_goal.state())
+                else:
+                    self._json(403, {"error": "Follower widget funguje "
+                                              "len lokálne na tomto počítači."})
+                return
             if not self._require_auth(path):
                 return
             if path in ("/", "/index.html"):
-                self._send(200, (STATIC / "index.html").read_bytes(),
+                self._send(200, _inject_i18n((STATIC / "index.html").read_bytes()),
                            "text/html; charset=utf-8")
             elif path == "/api/config":
                 self._json(200, load_config())
@@ -453,6 +574,8 @@ def make_handler(bot: N1ghtStreamBot):
                 self._json(200, status)
             elif path == "/api/setup":
                 self._json(200, _setup_status(bot))
+            elif path == "/api/patch-notes":
+                self._json(200, _patch_notes_state())
             elif path == "/api/update":
                 state = updater.status()
                 state["autostart"] = desktop.autostart_enabled()
@@ -518,6 +641,7 @@ def make_handler(bot: N1ghtStreamBot):
                          "/api/kick/register-webhooks",
                          "/api/kick/start-tunnel", "/api/widgets/settings",
                          "/api/test-command", "/api/update/apply",
+                         "/api/discord/test", "/api/discord/refresh",
                          "/api/app/autostart", "/api/import-settings")
                 # V server režime je dashboard vzdialený zámerne a
                 # Setup sa robí cez web – obmedzenie platí pre desktop.
@@ -526,16 +650,63 @@ def make_handler(bot: N1ghtStreamBot):
                 self._json(403, {"error": "Toto sa dá nastaviť len "
                                           "lokálne na počítači."})
                 return
-            if path == "/api/logout":
+            if path == "/api/language":
+                cfg = load_config()
+                app = cfg.setdefault("app", {})
+                if not isinstance(app, dict):
+                    app = {}
+                    cfg["app"] = app
+                if "language" in data:
+                    app["language"] = i18n.normalize(data.get("language"))
+                if "bot_language" in data:
+                    choice = str(data.get("bot_language") or "same")
+                    app["bot_language"] = (
+                        "same" if choice.strip().lower() in ("", "same")
+                        else i18n.normalize(choice))
+                save_config(cfg)
+                bot.reload_config()
+                self._json(200, {"ok": True,
+                                 **i18n.frontend_payload(cfg)})
+            elif path == "/api/theme":
+                cfg = load_config()
+                app = cfg.setdefault("app", {})
+                if not isinstance(app, dict):
+                    app = {}
+                    cfg["app"] = app
+                app["theme"] = normalize_theme(data.get("theme"))
+                save_config(cfg)
+                bot.reload_config()
+                self._json(200, {"ok": True, "theme": app["theme"]})
+            elif path == "/api/logout":
                 self._json(200, {"ok": True}, {"Set-Cookie":
                            auth.cookie_header("", secure=self._cookie_secure(),
                                               max_age=0)})
             elif path == "/api/change-password":
                 self._handle_change_password(data)
             elif path == "/api/config":
+                # Potvrdené patch notes nesmie prepísať starší config
+                # načítaný v dashboarde pred potvrdením okna.
+                stored = load_config()
+                stored_app = stored.get("app") or {}
+                data_app = data.setdefault("app", {})
+                if isinstance(data_app, dict):
+                    for key in ("language", "bot_language", "theme"):
+                        if key not in data_app and key in stored_app:
+                            data_app[key] = stored_app[key]
+                stored_seen = patch_notes.seen_version(stored)
+                if stored_seen and patch_notes.version_key(
+                        patch_notes.seen_version(data)) < \
+                        patch_notes.version_key(stored_seen):
+                    patch_notes.acknowledge(data, current=stored_seen)
                 save_config(data)
                 bot.reload_config()
                 self._json(200, {"ok": True})
+            elif path == "/api/patch-notes/ack":
+                cfg = patch_notes.acknowledge(load_config())
+                save_config(cfg)
+                bot.reload_config()
+                self._json(200, {"ok": True,
+                                 "seen_version": __version__})
             elif path == "/api/setup":
                 values = {k: v for k, v in (data.get("values") or {}).items()
                           if isinstance(v, str) and v.strip()}
@@ -795,6 +966,36 @@ def make_handler(bot: N1ghtStreamBot):
                            {"ok": ok, "message": message,
                             "shop_purchases":
                                 bot.interactive.shop.purchases()})
+            elif path == "/api/discord/refresh":
+                # Servery/kanály pre výber v dashboarde (REST dotaz).
+                self._json(200, {"ok": True,
+                                 "discord": bot.discord.refresh_guilds()})
+            elif path == "/api/discord/test":
+                channel_id = str(data.get("channel_id", "")).strip()
+                ok = bot.discord.send_message(
+                    channel_id,
+                    content="🌙 Test z N1GHT Bot appky – Discord modul "
+                            "funguje!")
+                message = ("Testovacia správa odoslaná na Discord."
+                           if ok else
+                           "Test zlyhal – skontroluj token, ID kanála "
+                           "a oprávnenia bota (pozri Logy).")
+                bot.log(message)
+                self._json(200 if ok else 400,
+                           {"ok": ok, "message": message,
+                            "discord": bot.discord.status()})
+            elif path == "/api/sound-alerts/test":
+                name = str(data.get("name", "fanfara")).strip().lower()
+                settings = bot.config.get("sound_alerts", {})
+                ok, reason = bot.interactive.sound_alerts.try_enqueue(
+                    name, "dashboard", "dashboard",
+                    {**settings, "cooldown_seconds": 0,
+                     "user_cooldown_seconds": 0})
+                message = (f"Zvuk {name} zaradený do widgetu."
+                           if ok else f"Zvuk sa nepodarilo zaradiť: {reason}")
+                bot.log(message)
+                self._json(200 if ok else 400,
+                           {"ok": ok, "message": message})
             elif path == "/api/test-command":
                 from .engine import ChatMessage
                 bot.handle_message(ChatMessage(

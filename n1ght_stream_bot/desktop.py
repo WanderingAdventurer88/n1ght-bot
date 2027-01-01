@@ -33,11 +33,30 @@ def open_window(url: str) -> bool:
         webview.create_window(
             "N1GHT Bot", url, width=1280, height=860,
             min_size=(900, 600), background_color="#0a0a0c")
-        webview.start()
+        # Ikona okna = naše N1GHT logo (static/icon-512.png,
+        # v exe balíku cez PyInstaller datas).
+        icon = _icon_path()
+        try:
+            webview.start(icon=str(icon)) if icon else webview.start()
+        except TypeError:
+            webview.start()
         return True
     except Exception:
         log.exception("Natívne okno zlyhalo, skúsim prehliadač.")
         return False
+
+
+def _icon_path() -> Path | None:
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "static" / "icon-512.png")
+    candidates.append(Path(__file__).resolve().parent.parent
+                      / "static" / "icon-512.png")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def close_window() -> None:

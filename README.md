@@ -25,6 +25,27 @@ moderácia (spam, CAPS, linky, zakázané slová), Kick follow/sub/gift
 notifikácie, hry o body, predpovede a ankety, song request, giveaway
 losovanie a ovládací dashboard.
 
+## Jazyk / Language
+
+Aplikácia je v slovenčine a angličtine. Jazyk prepneš prepínačom
+**🌐** hore v dashboarde alebo v kategórii **🔌 Setup / Pripojenie**
+v karte **🌐 Jazyk**; voľba sa uloží a prežije aktualizáciu aj
+import nastavení. V Setupe si vieš nastaviť aj samostatný jazyk
+správ bota do chatu (predvolene rovnaký ako jazyk aplikácie) –
+napríklad dashboard po slovensky a chat po anglicky. Tvoje vlastné
+texty príkazov a správ sa prekladom nemenia. Ďalší jazyk sa dá
+pridať jedným slovníkom v `n1ght_stream_bot/locales/`.
+
+The app is available in Slovak and English. Switch the language
+with the **🌐** selector at the top of the dashboard or in
+**🔌 Setup / Connection → 🌐 Language**; the choice is saved and
+survives updates and settings import. In Setup you can also set a
+separate language for the bot's chat messages (by default the same
+as the app language) – for example a Slovak dashboard with an
+English chat. Your own command and message texts are never changed
+by translation. Another language can be added with a single
+dictionary in `n1ght_stream_bot/locales/`.
+
 ## Windows aplikácia (odporúčané)
 
 N1GHT Bot je plnohodnotná Windows aplikácia `N1GHT-Bot.exe` –
@@ -33,7 +54,10 @@ Aktualizácie idú cez GitHub Releases tohto repozitára: po štarte
 appka skontroluje novú verziu a v okne vyskočí banner
 „Dostupná aktualizácia“ s tlačidlom **Aktualizovať**. Po kliknutí
 si appka stiahne novú verziu, overí checksum, reštartuje sa a
-nastavenia aj body ostanú zachované.
+nastavenia aj body ostanú zachované. Po prvom spustení novej
+verzie vyskočí okno „Čo je nové“ s patch notes (pridané,
+opravené, zmenené, odstránené); neskôr ho nájdeš v Prehľade
+v karte Novinky.
 
 ### Inštalácia
 
@@ -259,6 +283,15 @@ Bez ngrok domény sa použije lokálna adresa
 V Discorde vytvor webhook (Nastavenia kanála → Integrácie → Webhooky),
 URL vlož v kategórii Setup a v dashboarde zapni „Posielať aj na Discord“.
 
+### Discord modul (1.1.0, voliteľné)
+Vlastný Discord bot pre tvoj server priamo v appke: uvítanie nových
+členov, live oznámenia pre tvoje Kick/Twitch/YouTube kanály (embed,
+voliteľný ping roly) a príkazy `!ping`, `!help` + tvoje vlastné
+príkazy zo stream bota. Beží len keď beží appka na PC. Návod krok za
+krokom (vytvorenie bot aplikácie, token, invite link, výber kanálov)
+je v dashboarde v kategórii 💬 Discord; token sa ukladá len lokálne
+do `.env` a nikdy sa neloguje.
+
 ## Funkcie v chate
 
 - **Uvítanie nových divákov:** keď divák prvýkrát napíše do chatu
@@ -277,7 +310,7 @@ URL vlož v kategórii Setup a v dashboarde zapni „Posielať aj na Discord“.
 - **Hry o body:** `!kocky <stavka>`, `!coinflip hlava|znak <stavka>`,
   `!body`, `!topbody`, zoznam príkazov `!help`. Štart 100 bodov,
   stávky 10–1000, zostatky v `points.json`.
-- **Minihry (2026.12.31.1):** `!duel @meno <stavka>` – vyzvaný prijme
+- **Minihry (0.9.0):** `!duel @meno <stavka>` – vyzvaný prijme
   cez `!prijat` alebo odmietne cez `!odmietnut`, výzva po minúte
   vyprší a stávka sa vráti, víťaz berie bank (férová 50/50).
   `!kviz` – otázka o 100 bodov (40 slovenských otázok, bez opakovania
@@ -285,7 +318,7 @@ URL vlož v kategórii Setup a v dashboarde zapni „Posielať aj na Discord“.
   vyhráva; spustiť môže ktokoľvek raz za 5 minút, moderátor hneď.
   `!loteria <stavka>` – prihlasovanie minútu cez `!loteria`, jeden
   vstup na meno naprieč platformami, víťaz berie bank.
-- **Obchod za body (2026.12.31.1):** `!obchod` ukáže ceny,
+- **Obchod za body (0.9.0):** `!obchod` ukáže ceny,
   `!kupit <polozka>` kúpi: `shoutout` 250 bodov (bot ho pošle hneď
   sám), `vyber-hry` 1000 bodov a `vlastny-prikaz` 2000 bodov
   (napíš za položku, čo chceš – žiadosť sa zaznamená do
@@ -379,6 +412,26 @@ URL vlož v kategórii Setup a v dashboarde zapni „Posielať aj na Discord“.
   v dashboarde v kategórii 🧩 Widgety (zmena sa prejaví sama).
 - **Moderácia:** spam, CAPS, cudzie linky, zakázané slová, varovanie,
   mazanie a timeout cez API platforiem; moderátori a majiteľ sú vyňatí.
+  Od 1.1.0 sa dajú v dashboarde nastaviť povolené domény,
+  CAPS prahy, spam limity, výnimka pre subov/členov a vypnutie
+  varovnej správy. YouTube mazanie/ban vyžaduje moderátora live chatu.
+- **Zvukové alerty (1.1.0):** `!zvuk <meno>` strhne body a
+  zvuk zaznie v OBS widgete `http://127.0.0.1:8765/sound-alerts`
+  (800×300). Vstavané: fanfara, bubon, zvon, minca, laser, potlesk;
+  vlastné .mp3/.wav/.ogg vlož do priečinka `sounds` vedľa appky.
+  Zoznam pre divákov `!zvuky`, cena/cooldowny/hlasitosť v dashboarde.
+- **Clip (1.1.0):** `!clip` vytvorí klip na Twitchi cez
+  oficiálne API a pošle odkaz do chatu (po aktualizácii treba znova
+  Pripojiť Twitch kvôli oprávneniu clips:edit; kanál musí byť live).
+  Kick a YouTube clip API pre botov nemajú – bot to v chate povie.
+- **Loyalty úrovne (1.1.0):** aktívni diváci v chate
+  dostávajú pravidelne body, úrovne podľa bodov, `!uroven` a prehľad
+  najvernejších v dashboarde.
+- **Shoutout pri followe (1.1.0):** poďakovanie s odkazom na
+  kanál followera (Twitch/Kick) s ochranou proti spamu.
+- **Cieľ followerov (1.1.0):** OBS widget
+  `http://127.0.0.1:8765/follower-goal` (520×120), počet z API
+  platformy alebo ručne z dashboardu.
 
 Všetko sa dá zapnúť/vypnúť per platforma a nastaviť v dashboarde;
 po uložení sa bot prečíta sám, reštart netreba.
@@ -454,3 +507,32 @@ python -m unittest discover -s tests
   buildom rovnakej špecifikácie (`n1ght-bot.spec`) na Linuxe.
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
+
+## Patch notes 1.1.0
+
+Len nové a zmenené v tejto verzii:
+
+### ✨ Pridané
+
+- Témy vzhľadu dashboardu: Moderný tmavý, Gaming neón, Čistý minimalistický a Stream kokpit. Prepneš ich v hlavičke alebo v Setupe a voľba sa pamätá aj po aktualizácii.
+- Prepínanie jazyka slovenčina/angličtina: appka aj správy bota, prepínač v dashboarde a v Setupe.
+- Discord modul: vlastný Discord bot v appke (uvítanie členov, live oznámenia, !ping a vlastné príkazy), sprievodca v kategórii Discord. Predvolene je vypnutý.
+- Zvukové alerty za body: !zvuk <meno> a zoznam !zvuky, OBS widget /sound-alerts, vstavané aj vlastné zvuky z priečinka sounds.
+- Príkaz !clip: na Twitchi vytvorí klip cez API a pošle odkaz do chatu (po aktualizácii treba v Setupe znova Pripojiť Twitch); na Kicku a YouTube bot zrozumiteľne povie, že clip API pre botov nemajú.
+- Cieľ followerov: OBS widget /follower-goal s progresom, počet z API platformy alebo ručne z dashboardu.
+- Automatický shoutout pri followe s odkazom na kanál a ochranou proti spamu.
+- Loyalty úrovne: body za aktivitu v chate, príkaz !uroven a prehľad najvernejších divákov v dashboarde.
+- Okno „Čo je nové“ po aktualizácii: po prvom spustení novej verzie ukáže, čo bolo pridané, opravené, zmenené alebo odstránené. Neskôr ho otvoríš v Prehľade v karte Novinky.
+- YouTube: nový člen a Super Chat sa ohlásia v chate.
+
+### 🛠️ Opravené
+
+- Moderovanie: timeout už posiela správne ID používateľa na všetkých platformách.
+- YouTube live chat: bot ignoruje vlastné správy a históriu chatu po pripojení, príkazy sa nevykonajú spätne.
+
+### 🔄 Zmenené
+
+- Nové číslovanie verzií: táto verzia je 1.1.0, predchádzajúca vydaná appka je 1.0.0.
+- Ikona appky je naše N1GHT logo.
+- YouTube: podrobný Google Cloud sprievodca priamo v Setupe.
+- Moderovanie: v dashboarde sa dajú nastaviť povolené domény, CAPS a spam prahy, výnimka pre subov/členov a varovná správa.

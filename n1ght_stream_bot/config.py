@@ -34,6 +34,14 @@ CONFIG_PATH = Path(os.environ.get("N1GHT_CONFIG", ROOT / "config.json"))
 
 DEFAULT_CONFIG: dict = {
     "bot_name": "N1GHT Bot",
+    # Stav appky: pre ktorú verziu už používateľ videl okno
+    # „Čo je nové“ (patch notes). Prázdne = ešte žiadnu.
+    # Jazyk dashboardu (sk/en) a jazyk správ bota do chatu
+    # (same = ako appka, alebo sk/en samostatne). Predvolene
+    # slovenčina, aby sa existujúcim používateľom nič nezmenilo.
+    "app": {"seen_patch_notes_version": "",
+            "language": "sk", "bot_language": "same",
+            "theme": "moderny"},
     "platforms": {
         "kick": {"enabled": False, "channel": ""},
         "twitch": {"enabled": False, "channel": ""},
@@ -60,6 +68,9 @@ DEFAULT_CONFIG: dict = {
         "banned_words": [],
         "timeout_seconds": 60,
         "exempt_roles": ["broadcaster", "moderator", "owner", "admin"],
+        # Subovia/členovia môžu mať linky a caps povolené.
+        "exempt_subs": False,
+        "warning_enabled": True,
         "warning_message": "@{user}, prosím dodržiavaj pravidlá chatu.",
     },
     "games": {
@@ -132,6 +143,62 @@ DEFAULT_CONFIG: dict = {
     "giveaway_battle": {
         "arena": "gladiator",   # gladiator | night | winter | lava
         "sound": False,
+    },
+    # Discord modul pre verejných používateľov: vlastný bot token
+    # (Setup), beží len keď beží appka. Live oznámenia sú len pre
+    # kanály tohto používateľa, nie pre cudzí Discord server.
+    "discord": {
+        "enabled": False,
+        "welcome_enabled": True, "welcome_channel_id": "",
+        "welcome_message": "Vitaj na serveri, {user}! 🌙",
+        "live_enabled": True, "live_channel_id": "",
+        "live_role_id": "", "live_ping_role": False,
+        "live_platforms": ["kick", "twitch", "youtube"],
+        "live_message": "🔴 {channel} je práve live na {platform}!",
+        "commands_enabled": True, "prefix": "!",
+    },
+    # Zvukové alerty za body (!zvuk <meno>, zoznam !zvuky).
+    # Vstavané zvuky hrá OBS widget /sound-alerts, vlastné súbory
+    # (.mp3/.wav/.ogg) patria do priečinka sounds vedľa appky.
+    "sound_alerts": {
+        "enabled": True, "platforms": ["kick", "twitch", "youtube"],
+        "default_price": 100, "prices": {},
+        "cooldown_seconds": 30, "user_cooldown_seconds": 60,
+        "volume": 0.8,
+    },
+    # Clip príkaz (!clip). Twitch cez Helix (treba scope clips:edit,
+    # po aktualizácii znova Pripojiť Twitch), Kick/YouTube oficiálne
+    # clip API pre botov neponúkajú – bot to v chate zrozumiteľne povie.
+    "clips": {
+        "enabled": True, "platforms": ["kick", "twitch", "youtube"],
+        "cooldown_seconds": 60, "who": "everyone",  # everyone|mods|subs
+        "discord_webhook": False,
+    },
+    # Cieľ followerov widget (/follower-goal) pre OBS.
+    "follower_goal": {
+        "enabled": True, "platform": "twitch", "goal": 100,
+        "manual_current": 0, "use_api": True,
+        "label": "Cieľ followerov",
+    },
+    # Automatický shoutout pri followe (raid má vlastnú sekciu vyššie).
+    "shoutout": {
+        "follow_enabled": True,
+        "follow_message": ("💜 Ďakujeme za follow, @{user}! Choďte ho "
+                           "podporiť: {url}"),
+        "cooldown_seconds": 120, "user_cooldown_seconds": 3600,
+    },
+    # Loyalty: body za aktívnu účasť v chate (platformy zoznam
+    # divákov botovi nedávajú, preto sa počíta aktivita v chate).
+    "loyalty": {
+        "enabled": True, "platforms": ["kick", "twitch", "youtube"],
+        "points_per_interval": 10, "interval_minutes": 10,
+        "active_window_minutes": 15,
+        "levels": [
+            {"name": "Nový divák", "points": 0},
+            {"name": "Pravidelný divák", "points": 500},
+            {"name": "Verný fanúšik", "points": 2000},
+            {"name": "Legenda N1GHT", "points": 10000},
+        ],
     },
 }
 

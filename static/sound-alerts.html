@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="sk"><head><meta charset="utf-8">
+<title>N1GHT Bot – zvukové alerty</title>
+<style>
+body{margin:0;background:transparent;font-family:system-ui,Segoe UI,Arial,sans-serif;overflow:hidden}
+#alert{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%) scale(.8);
+background:rgba(10,10,12,.88);border:2px solid #e11d48;border-radius:16px;
+color:#fff;padding:18px 28px;font-size:30px;font-weight:700;opacity:0;
+transition:all .25s ease;text-align:center;box-shadow:0 0 40px rgba(225,29,72,.45)}
+#alert.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#alert small{display:block;font-size:18px;color:#fda4af;margin-top:4px}
+</style><!--N1GHT-I18N-->
+<script>
+/* Preklad widgetu: server vloží window.__N1GHT_I18N__={language,dict}
+   namiesto komentára vyššie; bez neho (SK) sa nič nemení. Prekladá
+   sa len presná zhoda / šablóna {placeholder} zo slovníka, takže
+   mená, cena a iné dáta používateľa ostávajú nedotknuté. */
+(function(){
+"use strict";
+var payload=window.__N1GHT_I18N__||{};
+var dict=payload.dict||{};
+if(payload.language)document.documentElement.lang=payload.language;
+var keys=Object.keys(dict);
+if(!keys.length)return;
+var normalized={},patterns=[];
+function norm(s){return s.replace(/\s+/g," ").trim();}
+keys.forEach(function(key){
+  if(key.indexOf("{")===-1){normalized[norm(key)]=dict[key];return;}
+  var names=[],re=key.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")
+    .replace(/\\\{([A-Za-z_][A-Za-z0-9_]*)\\\}/g,function(m,name){
+      names.push(name);return "(.+?)";});
+  patterns.push({re:new RegExp("^"+re+"$"),names:names,value:dict[key]});
+});
+function tr(text){
+  if(typeof text!=="string"||!text)return text;
+  if(Object.prototype.hasOwnProperty.call(dict,text))return dict[text];
+  var n=norm(text);
+  if(Object.prototype.hasOwnProperty.call(normalized,n))
+    return normalized[n];
+  for(var i=0;i<patterns.length;i++){
+    var p=patterns[i],m=p.re.exec(text);
+    if(m){
+      var values={};
+      p.names.forEach(function(name,j){values[name]=m[j+1];});
+      return p.value.replace(/\{([A-Za-z_][A-Za-z0-9_]*)\}/g,
+        function(all,name){
+          return Object.prototype.hasOwnProperty.call(values,name)
+            ?values[name]:all;});
+    }
+  }
+  return text;
+}
+window.__N1GHT_TR__=tr;
+/* Canvas (giveaway battle): texty sa kreslia, nie sú v DOM. */
+if(window.CanvasRenderingContext2D){
+  var proto=CanvasRenderingContext2D.prototype;
+  ["fillText","strokeText","measureText"].forEach(function(method){
+    var original=proto[method];
+    if(typeof original!=="function")return;
+    proto[method]=function(text){
+      var args=Array.prototype.slice.call(arguments);
+      args[0]=tr(String(text));
+      return original.apply(this,args);
+    };
+  });
+}
+var applying=false;
+function translateNode(node){
+  if(node.nodeType===3){
+    var parent=node.parentNode;
+    if(!parent||parent.nodeName==="SCRIPT"||parent.nodeName==="STYLE")
+      return;
+    var raw=node.nodeValue;
+    var m=raw.match(/^(\s*)([\s\S]*?)(\s*)$/);
+    if(!m||!m[2])return;
+    var out=tr(m[2]);
+    if(out!==m[2])node.nodeValue=m[1]+out+m[3];
+    return;
+  }
+  if(node.nodeType!==1)return;
+  ["title","placeholder","aria-label","alt"].forEach(function(attr){
+    var value=node.getAttribute&&node.getAttribute(attr);
+    if(value){var out=tr(value);if(out!==value)node.setAttribute(attr,out);}
+  });
+  for(var child=node.firstChild;child;child=child.nextSibling)
+    translateNode(child);
+}
+function translateAll(){
+  if(applying||!document.body)return;
+  applying=true;
+  try{
+    if(document.title)document.title=tr(document.title);
+    translateNode(document.body);
+  }finally{applying=false;}
+}
+if(document.readyState==="loading")
+  document.addEventListener("DOMContentLoaded",translateAll);
+else translateAll();
+new MutationObserver(function(mutations){
+  if(applying)return;
+  applying=true;
+  try{
+    mutations.forEach(function(mutation){
+      if(mutation.type==="characterData")translateNode(mutation.target);
+      if(mutation.addedNodes)mutation.addedNodes.forEach(translateNode);
+    });
+  }finally{applying=false;}
+}).observe(document.documentElement,
+  {childList:true,subtree:true,characterData:true});
+})();
+</script>
+</head><body>
+<div id="alert"></div>
+<script>
+// OBS Browser Source: http://127.0.0.1:8765/sound-alerts (800x300)
+// Vstavané zvuky sa syntetizujú cez WebAudio, vlastné súbory hrá
+// <audio> z /api/sound-alerts/file/<meno> (len lokálne).
+let lastId=null, audioCtx=null;
+function ctx(){ if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+  if(audioCtx.state==='suspended') audioCtx.resume(); return audioCtx; }
+function tone(freq,start,dur,type='sine',vol=0.8){
+  const ac=ctx(),o=ac.createOscillator(),g=ac.createGain();
+  o.type=type;o.frequency.value=freq;
+  g.gain.setValueAtTime(vol*0.25,ac.currentTime+start);
+  g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+start+dur);
+  o.connect(g).connect(ac.destination);
+  o.start(ac.currentTime+start);o.stop(ac.currentTime+start+dur+0.05);
+}
+function noise(start,dur,vol=0.8,lowpass=4000){
+  const ac=ctx(),len=ac.sampleRate*dur,buf=ac.createBuffer(1,len,ac.sampleRate),
+  d=buf.getChannelData(0);
+  for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*(1-i/len);
+  const src=ac.createBufferSource();src.buffer=buf;
+  const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=lowpass;
+  const g=ac.createGain();g.gain.value=vol*0.5;
+  src.connect(f).connect(g).connect(ac.destination);
+  src.start(ac.currentTime+start);
+}
+const builtin={
+  fanfara:v=>{[523,659,784,1047].forEach((f,i)=>tone(f,i*0.14,0.35,'triangle',v));},
+  bubon:v=>{for(let i=0;i<14;i++) noise(i*0.07,0.08,v,900);
+            noise(1.0,0.5,v,700); tone(90,1.0,0.5,'sine',v);},
+  zvon:v=>{[1568,2093].forEach((f,i)=>tone(f,i*0.18,0.7,'sine',v));},
+  minca:v=>{tone(988,0,0.09,'square',v*0.6);tone(1319,0.09,0.35,'square',v*0.6);},
+  laser:v=>{const ac=ctx(),o=ac.createOscillator(),g=ac.createGain();
+    o.type='sawtooth';o.frequency.setValueAtTime(1400,ac.currentTime);
+    o.frequency.exponentialRampToValueAtTime(120,ac.currentTime+0.45);
+    g.gain.setValueAtTime(v*0.18,ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001,ac.currentTime+0.5);
+    o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+0.55);},
+  potlesk:v=>{for(let i=0;i<26;i++) noise(Math.random()*1.1,0.06,v*0.8,6000);},
+};
+function play(ev){
+  const el=document.getElementById('alert');
+  el.innerHTML='🔊 '+ev.name+'<small>@'+ev.user+'</small>';
+  el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'),2600);
+  const vol=ev.volume??0.8;
+  if(ev.custom){
+    const a=new Audio('/api/sound-alerts/file/'+encodeURIComponent(ev.name));
+    a.volume=vol; a.play().catch(()=>{});
+  }else if(builtin[ev.name]){
+    try{builtin[ev.name](vol);}catch(e){}
+  }
+}
+async function poll(){
+  try{
+    const r=await fetch('/api/sound-alerts/state?after='+(lastId??''));
+    if(r.ok){
+      const data=await r.json();
+      if(lastId===null){ lastId=data.last_id; }  // staré neprehrávaj
+      else{
+        for(const ev of data.events){ play(ev); lastId=Math.max(lastId,ev.id); }
+      }
+    }
+  }catch(e){}
+  setTimeout(poll,1200);
+}
+poll();
+</script></body></html>

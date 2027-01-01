@@ -9,18 +9,24 @@
 <link rel="icon" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-192.png">
 <title>N1GHT Bot – ovládanie</title>
+<!--N1GHT-I18N-->
 <style>
-:root{--bg:#0a0a0c;--card:#15151a;--line:#2a2a33;--text:#f2f2f5;--muted:#9a9aa8;--red:#e11d48;--red-soft:rgba(225,29,72,.14);--green:#22c55e;--amber:#f59e0b}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,Segoe UI,Arial,sans-serif}
+:root{--bg:#0a0a0c;--bg-image:none;--card:#15151a;--input:#0f0f13;--badge:#26262f;--savebar:rgba(21,21,26,.94);--sidebar-bg:transparent;--line:#2a2a33;--text:#f2f2f5;--muted:#9a9aa8;--red:#e11d48;--accent2:#e11d48;--btn-text:#fff;--tab-active-bg:rgba(225,29,72,.14);--tab-active-text:#fff;--tab-active-border:rgba(225,29,72,.45);--radius:14px;--tab-radius:10px;--card-shadow:none;--green:#22c55e;--amber:#f59e0b}
+html[data-theme="neon"]{--bg:#070818;--bg-image:radial-gradient(900px 500px at 85% -10%,rgba(168,85,247,.35),transparent 60%),radial-gradient(700px 500px at -10% 110%,rgba(34,211,238,.18),transparent 60%);--card:#10142b;--input:#0b0e22;--badge:#1c2145;--savebar:rgba(16,20,43,.94);--line:rgba(34,211,238,.45);--text:#f4f6ff;--muted:#a5b4d4;--red:#ff2e7e;--accent2:#22d3ee;--tab-active-bg:rgba(255,46,126,.16);--tab-active-border:#ff2e7e;--radius:16px;--card-shadow:0 0 0 1px rgba(34,211,238,.12),0 10px 30px rgba(0,0,0,.45)}
+html[data-theme="minimal"]{--bg:#f7f7f8;--card:#ffffff;--input:#ffffff;--badge:#f3f4f6;--savebar:rgba(255,255,255,.95);--line:#e5e7eb;--text:#17171c;--muted:#6b7280;--red:#e11d48;--accent2:#e11d48;--tab-active-bg:#ffe4ec;--tab-active-text:#e11d48;--tab-active-border:transparent;--radius:18px;--tab-radius:12px;--card-shadow:0 1px 3px rgba(0,0,0,.05)}
+html[data-theme="kokpit"]{--bg:#0d0a10;--bg-image:radial-gradient(800px 450px at 100% -10%,rgba(255,59,71,.14),transparent 60%);--card:#1a1620;--input:#120e17;--badge:#2a2233;--savebar:rgba(26,22,32,.95);--sidebar-bg:linear-gradient(180deg,#2a0f18,#170d1f);--line:#332a3d;--text:#f5f2f7;--muted:#a79fb0;--red:#ff3b47;--accent2:#ff3b47;--tab-active-bg:#ffffff;--tab-active-text:#17171c;--tab-active-border:transparent;--radius:20px;--tab-radius:99px;--card-shadow:0 12px 32px rgba(0,0,0,.35)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);background-image:var(--bg-image);background-attachment:fixed;color:var(--text);font-family:system-ui,Segoe UI,Arial,sans-serif}
 header{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 h1{margin:0;font-size:26px;letter-spacing:1px}h1 span{color:var(--red)}
+.lang-switch{display:flex;gap:6px;align-items:center;margin:0;font-size:14px}
+.lang-switch select{width:auto;padding:7px 9px}
 #header-status{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 .layout{display:grid;grid-template-columns:232px minmax(0,1fr);max-width:1280px;margin:0 auto;align-items:start}
-aside{position:sticky;top:0;padding:18px 14px;display:flex;flex-direction:column;gap:6px;max-height:100vh;overflow:auto}
+aside{position:sticky;top:0;background:var(--sidebar-bg);padding:18px 14px;display:flex;flex-direction:column;gap:6px;max-height:100vh;overflow:auto}
 nav{display:flex;flex-direction:column;gap:6px}
-.tab{background:transparent;color:var(--muted);text-align:left;padding:11px 14px;border-radius:10px;border:1px solid transparent;font-weight:600;display:flex;gap:10px;align-items:center;width:100%;font-size:15px}
+.tab{background:transparent;color:var(--muted);text-align:left;padding:11px 14px;border-radius:var(--tab-radius);border:1px solid transparent;font-weight:600;display:flex;gap:10px;align-items:center;width:100%;font-size:15px}
 .tab:hover{color:var(--text);background:var(--card)}
-.tab.active{color:#fff;background:var(--red-soft);border-color:rgba(225,29,72,.45);box-shadow:inset 3px 0 0 var(--red)}
+.tab.active{color:var(--tab-active-text);background:var(--tab-active-bg);border-color:var(--tab-active-border);box-shadow:inset 3px 0 0 var(--red)}
 .sidebar-status{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
 .sidebar-status h3{margin:0 6px 8px;font-size:12px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}
 .status-line{display:flex;align-items:center;gap:8px;font-size:14px;padding:5px 6px;color:var(--muted)}
@@ -30,22 +36,34 @@ nav{display:flex;flex-direction:column;gap:6px}
 main{padding:20px 20px 28px;display:block;min-width:0}
 .panel{display:none;gap:18px}
 .panel.active{display:grid}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--card-shadow)}
 h2{margin:0 0 12px;font-size:18px}.muted{color:var(--muted);font-size:14px}
 label{display:block;font-size:14px;margin:10px 0 4px;color:var(--muted)}
-input,textarea,select{width:100%;background:#0f0f13;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px}
+input,textarea,select{width:100%;background:var(--input);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}@media(max-width:700px){.row{grid-template-columns:1fr}}
 .item{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
-button{background:var(--red);color:#fff;border:0;border-radius:9px;padding:10px 16px;cursor:pointer;font-weight:600}
+button{background:var(--red);color:var(--btn-text);border:0;border-radius:9px;padding:10px 16px;cursor:pointer;font-weight:600}
 button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
 .switch{display:flex;gap:8px;align-items:center}.switch input{width:auto}
-#logs{background:#0f0f13;border:1px solid var(--line);border-radius:10px;padding:12px;height:420px;overflow:auto;font-family:monospace;font-size:13px;white-space:pre-wrap}
-.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:99px;background:#26262f;font-size:13px}
-.savebar{position:sticky;bottom:14px;margin-top:18px;background:rgba(21,21,26,.94);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;z-index:5}
+#logs{background:var(--input);border:1px solid var(--line);border-radius:10px;padding:12px;height:420px;overflow:auto;font-family:monospace;font-size:13px;white-space:pre-wrap}
+.badge{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:99px;background:var(--badge);font-size:13px}
+.savebar{position:sticky;bottom:14px;margin-top:18px;background:var(--savebar);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;gap:12px;align-items:center;z-index:5}
 .savebar.hidden{display:none}
 #update-banner{display:none;margin:14px auto 0;max-width:1232px;background:linear-gradient(90deg,rgba(225,29,72,.22),rgba(225,29,72,.08));border:1px solid rgba(225,29,72,.55);border-radius:12px;padding:14px 18px;align-items:center;gap:14px;flex-wrap:wrap}
 #update-banner.show{display:flex}
 #update-banner .grow{flex:1;min-width:220px}
+#patch-notes-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:50;align-items:center;justify-content:center;padding:18px}
+#patch-notes-overlay.show{display:flex}
+#patch-notes-dialog{background:var(--card);border:1px solid var(--line);border-radius:16px;max-width:640px;width:100%;max-height:86vh;overflow:auto;padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.6)}
+#patch-notes-dialog h2{font-size:22px;margin-right:36px}
+#patch-notes-close{float:right;background:transparent;border:1px solid var(--line);color:var(--text);padding:6px 12px}
+.patch-notes-version{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
+.patch-notes-version:first-child{border-top:0;padding-top:0;margin-top:0}
+.patch-notes-version h3{margin:0 0 8px}
+.patch-notes-cat h4{margin:14px 0 6px;font-size:15px}
+.patch-notes-cat ul{margin:0;padding-left:20px}
+.patch-notes-cat li{margin:5px 0;line-height:1.45}
+#patch-notes-ok{width:100%;margin-top:20px;padding:13px;font-size:16px}
 #quick-actions{display:none}
 #quick-actions-card{display:none}
 @media(max-width:820px){#quick-actions-card{display:block}}
@@ -77,14 +95,35 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
  .savebar button{flex:1}
  .qr-box{margin:0 auto}
 }
+html[data-theme="moderny"] .card{border-top:3px solid var(--red)}
+html[data-theme="neon"] h2{text-transform:uppercase;letter-spacing:.6px}
+html[data-theme="neon"] button:not(.tab):not(.theme-option){background:linear-gradient(90deg,#ff2e7e,#a855f7)}
+html[data-theme="neon"] button.ghost{background:transparent}
+html[data-theme="kokpit"] .tab.active{box-shadow:none;font-weight:700}
+.theme-switch{display:flex;gap:6px;align-items:center;margin:0;font-size:14px}
+.theme-switch select{width:auto;padding:7px 9px}
+.theme-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.theme-option{background:transparent;border:2px solid var(--line);color:var(--text);text-align:left;padding:12px;border-radius:14px}
+.theme-option.active{border-color:var(--red)}
+.theme-swatch{display:flex;gap:6px;margin-bottom:10px}
+.theme-swatch span{width:26px;height:26px;border-radius:8px;border:1px solid rgba(127,127,127,.4)}
+.theme-option b{display:block;margin-bottom:4px}
+.theme-option small{color:var(--muted);font-weight:400}
 </style></head><body>
-<header><h1>N1GHT <span>BOT</span></h1><div class="muted">ovládanie pre Kick · Twitch · YouTube</div><div id="header-status"></div></header>
+<header><h1>N1GHT <span>BOT</span></h1><div class="muted">ovládanie pre Kick · Twitch · YouTube</div><label class="theme-switch">🎨 <select id="theme-select" aria-label="Téma vzhľadu" onchange="setTheme(this.value)"><option value="moderny">Moderný tmavý</option><option value="neon">Gaming neón</option><option value="minimal">Čistý minimalistický</option><option value="kokpit">Stream kokpit</option></select></label><label class="lang-switch" data-no-i18n>🌐 <select id="lang-select" aria-label="Jazyk / Language" onchange="setLanguage(this.value)"><option value="sk">Slovenčina</option><option value="en">English</option></select></label><div id="header-status"></div></header>
 <div id="update-banner" role="alert">
 <div class="grow"><b>🔄 Dostupná aktualizácia <span id="update-version"></span></b>
 <div class="muted" id="update-notes"></div></div>
 <button id="update-apply" onclick="applyUpdate()">Aktualizovať</button>
 <button class="ghost" onclick="document.getElementById('update-banner').classList.remove('show')">Neskôr</button>
 </div>
+<div id="patch-notes-overlay" role="dialog" aria-modal="true" aria-labelledby="patch-notes-title">
+<div id="patch-notes-dialog">
+<button type="button" id="patch-notes-close" onclick="closePatchNotes()" aria-label="Zavrieť">✕</button>
+<h2 id="patch-notes-title">🎉 Čo je nové</h2>
+<div id="patch-notes-body"></div>
+<button type="button" id="patch-notes-ok" onclick="closePatchNotes()">Rozumiem</button>
+</div></div>
 <div class="layout">
 <aside>
 <nav>
@@ -97,6 +136,7 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
 <button type="button" class="tab" data-tab="notifikacie" onclick="showTab('notifikacie')"><span>🔔</span>Notifikácie</button>
 <button type="button" class="tab" data-tab="giveaway" onclick="showTab('giveaway')"><span>🎁</span>Giveaway</button>
 <button type="button" class="tab" data-tab="widgety" onclick="showTab('widgety')"><span>🧩</span>Widgety</button>
+<button type="button" class="tab" data-tab="discord" onclick="showTab('discord')"><span>💬</span>Discord</button>
 <button type="button" class="tab" data-tab="setup" onclick="showTab('setup')"><span>🔌</span>Setup / Pripojenie</button>
 <button type="button" class="tab" data-tab="logy" onclick="showTab('logy')"><span>📋</span>Logy</button>
 </nav>
@@ -115,6 +155,10 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
 <button onclick="showTab('setup')">📱 Mobil / Setup</button>
 </div></section>
 <section class="card"><h2>📊 Stav platforiem</h2><div id="status">Načítavam…</div></section>
+<section class="card"><h2>🆕 Novinky <span id="patch-notes-card-version"></span></h2>
+<div id="patch-notes-card" class="muted">Načítavam…</div>
+<div style="margin-top:12px"><button type="button" class="ghost" onclick="openPatchNotes(true)">📜 Zobraziť patch notes</button></div>
+</section>
 
 <section class="card"><h2>🌐 Platformy</h2>
 <p class="muted">Platforma musí byť <b>zaškrtnutá</b>, inak bot jej príkazy a udalosti
@@ -139,7 +183,20 @@ ignoruje (aj keď je pripojená v kategórii 🔌 Setup). Po zmene klikni <b>Ulo
 <div><label>Zakázané slová (oddeľ čiarkou)</label><input id="mod-banned"></div></div>
 <div class="row"><div><label class="switch"><input type="checkbox" id="mod-caps"> Blokovať CAPS</label></div>
 <div><label class="switch"><input type="checkbox" id="mod-links"> Blokovať cudzie linky</label></div></div>
-<label>Varovná správa ({user} = meno)</label><input id="mod-warning"></section>
+<div class="row"><div><label>CAPS: min. dĺžka správy</label><input type="number" id="mod-caps-min"></div>
+<div><label>CAPS: podiel veľkých písmen (0–1)</label><input type="number" id="mod-caps-ratio" step="0.05" min="0" max="1"></div></div>
+<label>Povolené domény (oddeľ čiarkou)</label><input id="mod-domains">
+<div class="row"><div><label class="switch"><input type="checkbox" id="mod-spam"> Blokovať spam (opakované správy)</label></div>
+<div><label class="switch"><input type="checkbox" id="mod-exempt-subs"> Výnimka pre subov/členov</label></div></div>
+<div class="row"><div><label>Spam: max. opakovaní</label><input type="number" id="mod-spam-limit"></div>
+<div><label>Spam: okno (sekundy)</label><input type="number" id="mod-spam-window"></div></div>
+<label class="switch"><input type="checkbox" id="mod-warning-on"> Posielať varovnú správu do chatu</label>
+<label>Varovná správa ({user} = meno)</label><input id="mod-warning">
+<p class="muted">Ako to funguje na platformách: <b>Twitch</b> a <b>Kick</b> vedia správu
+zmazať aj dať timeout, bot musí byť moderátor kanála. <b>YouTube</b> mazanie a
+dočasný ban v live chate dovoľuje len moderátorovi chatu – ak bot moderátor
+nie je, správa ostane a v Logoch uvidíš, že zmazanie zlyhalo. Moderátori a
+majiteľ kanála majú výnimku vždy.</p></section>
 </div>
 
 <div class="panel" id="panel-hry">
@@ -158,6 +215,50 @@ ignoruje (aj keď je pripojená v kategórii 🔌 Setup). Po zmene klikni <b>Ulo
 <div><label>Cena: vyber-hry</label><input type="number" id="shop-vyber-hry"></div>
 <div><label>Cena: vlastny-prikaz</label><input type="number" id="shop-vlastny-prikaz"></div></div>
 <h3>Nákupy</h3><div id="shop-purchases" class="muted">Zatiaľ žiadne nákupy.</div></section>
+
+<section class="card"><h2>⭐ Loyalty úrovne</h2>
+<p class="muted">Aktívni diváci v chate dostávajú pravidelne body navyše
+(platformy zoznam divákov botovi nedávajú, preto sa počíta aktivita v chate).
+Úroveň si divák pozrie cez <b>!uroven</b>, zostatok a úroveň ukáže aj <b>!body</b>.</p>
+<label class="switch"><input type="checkbox" id="loyalty-enabled"> Loyalty zapnuté</label>
+<div id="loyalty-plats"></div>
+<div class="row"><div><label>Body za interval</label><input type="number" id="loyalty-points"></div>
+<div><label>Interval (minúty)</label><input type="number" id="loyalty-interval"></div></div>
+<div class="row"><div><label>Aktivita sa počíta za posledných (minút)</label><input type="number" id="loyalty-window"></div><div></div></div>
+<label>Úrovne (jeden riadok: Názov = body)</label><textarea id="loyalty-levels" rows="4"></textarea>
+<h3>Najvernejší diváci</h3><div id="loyalty-top" class="muted">Zatiaľ nikto.</div></section>
+
+<section class="card"><h2>🔊 Zvukové alerty za body</h2>
+<p class="muted">Divák napíše <b>!zvuk fanfara</b>, strhnú sa mu body a zvuk
+zaznie v OBS widgete. Pridaj Browser Source
+<code>http://127.0.0.1:8765/sound-alerts</code>, veľkosť <b>800×300</b>
+(pozadie priehľadné). Vstavané zvuky: fanfara, bubon, zvon, minca, laser,
+potlesk. Vlastné zvuky: vlož .mp3/.wav/.ogg do priečinka <code>sounds</code>
+vedľa appky, názov súboru bez prípony je názov zvuku. Zoznam pre divákov:
+<b>!zvuky</b>.</p>
+<label class="switch"><input type="checkbox" id="sound-enabled"> Zvukové alerty zapnuté</label>
+<div id="sound-plats"></div>
+<div class="row"><div><label>Cena zvuku (body)</label><input type="number" id="sound-price"></div>
+<div><label>Hlasitosť (0–1)</label><input type="number" id="sound-volume" step="0.1" min="0" max="1"></div></div>
+<div class="row"><div><label>Cooldown medzi zvukmi (s)</label><input type="number" id="sound-cd"></div>
+<div><label>Cooldown na diváka (s)</label><input type="number" id="sound-user-cd"></div></div>
+<div id="sound-list" class="muted"></div>
+<div style="margin-top:10px"><button class="ghost" onclick="testSound()">▶️ Otestovať zvuk fanfara</button>
+<span id="sound-msg" class="muted"></span></div></section>
+
+<section class="card"><h2>🎬 Clip príkaz</h2>
+<p class="muted"><b>!clip</b> vytvorí klip a pošle odkaz do chatu.
+<b>Twitch:</b> cez oficiálne API, po aktualizácii treba v Setupe znova
+kliknúť <b>Pripojiť Twitch</b> (nové oprávnenie clips:edit) a kanál musí
+byť live. <b>Kick a YouTube</b> oficiálne clip API pre botov nemajú –
+bot to v chate zrozumiteľne povie a klip sa robí tlačidlom na stránke.</p>
+<label class="switch"><input type="checkbox" id="clips-enabled"> !clip zapnutý</label>
+<div id="clips-plats"></div>
+<div class="row"><div><label>Cooldown (s)</label><input type="number" id="clips-cd"></div>
+<div><label>Kto môže použiť</label><select id="clips-who">
+<option value="everyone">Každý</option><option value="subs">Subovia/členovia + moderátori</option>
+<option value="mods">Len moderátori</option></select></div></div>
+<label class="switch"><input type="checkbox" id="clips-discord"> Posielať odkaz na klip aj na Discord webhook (treba zapnúť aj v Notifikáciách)</label></section>
 
 <section class="card"><h2>🔮 Predpovede a ankety</h2>
 <label class="switch"><input type="checkbox" id="pred-enabled"> Zapnuté (!predpoved, !tip, !anketa, !hlas – spúšťa moderátor)</label>
@@ -194,6 +295,16 @@ neposiela, tam sa raid automaticky zistiť nedá.</p>
 <label class="switch"><input type="checkbox" id="raid-enabled"> Raid shoutout zapnutý</label>
 <label>Text shoutoutu ({user} = raider, {viewers} = počet divákov, {url} = odkaz na jeho kanál)</label>
 <input id="raid-message"></section>
+
+<section class="card"><h2>💜 Shoutout pri followe</h2>
+<p class="muted">Keď niekto dá follow (Twitch EventSub, Kick webhook), bot
+poďakuje v chate a dá odkaz na jeho kanál. Cooldowny chránia chat pred
+spamom pri follow botting vlne aj opakovanom follow/unfollow.</p>
+<label class="switch"><input type="checkbox" id="follow-so-enabled"> Follow shoutout zapnutý</label>
+<label>Text ({user} = follower, {url} = odkaz na jeho kanál)</label>
+<input id="follow-so-message">
+<div class="row"><div><label>Cooldown medzi shoutoutmi (s)</label><input type="number" id="follow-so-cd"></div>
+<div><label>Cooldown na toho istého človeka (s)</label><input type="number" id="follow-so-user-cd"></div></div></section>
 
 <section class="card"><h2>🔔 Kick notifikácie</h2>
 <label>Follow</label><input id="note-follow"><label>Sub</label><input id="note-sub">
@@ -271,7 +382,7 @@ oznámi až po skončení animácie.</p>
 
 <section class="card" id="gw-winner-panel"><h2>🏆 Víťaz giveaway</h2>
 <div id="gw-winner" class="muted">Zatiaľ žiadny víťaz – čaká sa na losovanie.</div>
-<div id="gw-winner-messages" style="display:none;margin-top:10px;max-height:260px;overflow:auto;background:#0f0f13;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px"></div>
+<div id="gw-winner-messages" style="display:none;margin-top:10px;max-height:260px;overflow:auto;background:var(--input);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px"></div>
 </section>
 </div>
 
@@ -324,6 +435,19 @@ Ukážka: <code>http://127.0.0.1:8765/outro?demo=1</code>.</p>
 </div>
 <div style="margin:12px 0"><button class="ghost" onclick="outroAdd()">Pridať do titulkov</button></div>
 <div id="outro-msg" class="muted"></div></div>
+<div class="item"><b>🎯 Cieľ followerov</b> <span id="follower-goal-status" class="badge">…</span>
+<p class="muted">Progres bar do OBS. Pridaj Browser Source
+<code>http://127.0.0.1:8765/follower-goal</code>, veľkosť <b>520×120</b>
+(pozadie priehľadné). Počet sa berie z API platformy, kde to ide
+(Twitch/Kick/YouTube), inak z ručného počtu nižšie.</p>
+<label class="switch"><input type="checkbox" id="fg-enabled"> Widget zapnutý</label>
+<div class="row"><div><label>Platforma</label><select id="fg-platform">
+<option value="twitch">Twitch</option><option value="kick">Kick</option>
+<option value="youtube">YouTube (odberatelia)</option></select></div>
+<div><label>Cieľ</label><input type="number" id="fg-goal"></div></div>
+<div class="row"><div><label>Ručný aktuálny počet (záloha)</label><input type="number" id="fg-manual"></div>
+<div><label>Popisok</label><input id="fg-label"></div></div>
+<label class="switch"><input type="checkbox" id="fg-api"> Brať počet z API platformy (keď sa dá)</label></div>
 <div class="item"><b>🔗 Socials rotátor</b>
 <p class="muted">Widget do OBS, ktorý strieda tvoje siete s ikonami a
 <b>@Streamer</b>. Pridaj Browser Source
@@ -339,7 +463,60 @@ Ukážka: <code>http://127.0.0.1:8765/outro?demo=1</code>.</p>
 </section>
 </div>
 
+<div class="panel" id="panel-discord">
+<section class="card"><h2>💬 Discord modul</h2>
+<p class="muted">Vlastný Discord bot pre tvoj server: uvítanie nových členov,
+live oznámenia pre tvoje Kick/Twitch/YouTube kanály a príkazy
+(<b>!ping</b> + tvoje vlastné príkazy zo stream bota).
+<b>Beží len keď beží táto appka na PC</b> – keď appku zavrieš, Discord bot
+bude offline. Token ostáva len lokálne v <code>.env</code> vedľa appky.</p>
+<p>Stav: <span id="discord-status" class="badge">…</span></p>
+<ol>
+<li>Choď na <b>discord.com/developers/applications</b> → <b>New Application</b>, pomenuj ju napr. N1GHT Bot.</li>
+<li>Vľavo <b>Bot</b> → <b>Add Bot</b> → <b>Reset Token</b> a token skopíruj.</li>
+<li>Na tej istej stránke zapni <b>Server Members Intent</b> a <b>Message Content Intent</b> (bez nich nefunguje uvítanie a príkazy).</li>
+<li>V kategórii <b>Setup</b> vlož <b>Discord Application ID</b> (General Information) a <b>Discord bot token</b>, ulož.</li>
+<li>Nižšie klikni <b>Pozvať bota na server</b>, vyber svoj server a potvrď oprávnenia.</li>
+<li>Tu zapni modul, klikni <b>Načítať servery a kanály</b>, vyber kanály a klikni <b>Uložiť nastavenia</b>.</li>
+</ol>
+<div style="margin:10px 0">
+<button class="ghost" id="discord-invite" onclick="openDiscordInvite()">Pozvať bota na server</button>
+<button class="ghost" onclick="refreshDiscord()">Načítať servery a kanály</button>
+<span id="discord-msg" class="muted"></span></div>
+<div id="discord-guilds" class="muted"></div>
+<label class="switch"><input type="checkbox" id="discord-enabled"> Discord modul zapnutý</label>
+<h3>👋 Uvítanie nových členov</h3>
+<label class="switch"><input type="checkbox" id="discord-welcome-on"> Uvítanie zapnuté</label>
+<div class="row"><div><label>Kanál uvítania (ID)</label><input id="discord-welcome-channel" placeholder="ID kanála z výpisu vyššie"></div>
+<div><label>Text ({user} = označenie člena)</label><input id="discord-welcome-message"></div></div>
+<h3>🔴 Live oznámenia</h3>
+<label class="switch"><input type="checkbox" id="discord-live-on"> Live oznámenia zapnuté</label>
+<div id="discord-live-plats"></div>
+<div class="row"><div><label>Kanál oznámení (ID)</label><input id="discord-live-channel" placeholder="ID kanála z výpisu vyššie"></div>
+<div><label>Text ({channel}, {platform}, {url}, {title})</label><input id="discord-live-message"></div></div>
+<div class="row"><div><label class="switch"><input type="checkbox" id="discord-live-ping"> Pingnúť rolu pri live</label></div>
+<div><label>ID roly (Discord: Nastavenia servera → Roly → pravý klik → Kopírovať ID, treba Developer Mode)</label>
+<input id="discord-live-role" placeholder="ID roly"></div></div>
+<h3>🎮 Príkazy</h3>
+<label class="switch"><input type="checkbox" id="discord-commands-on"> Príkazy zapnuté (!ping, !help + vlastné príkazy)</label>
+<label>Prefix príkazov</label><input id="discord-prefix" maxlength="3" style="max-width:120px">
+<div style="margin-top:12px"><button class="ghost" onclick="testDiscord()">Poslať testovaciu správu do kanála oznámení</button></div>
+</section>
+</div>
+
 <div class="panel" id="panel-setup">
+<section class="card"><h2>🌐 Jazyk</h2>
+<p class="muted">Jazyk aplikácie prepne celý dashboard. Jazyk správ bota určuje, v akom jazyku bot odpovedá v chate; tvoje vlastné texty sa nemenia.</p>
+<div class="row"><div><label>Jazyk aplikácie</label><select id="setup-lang" onchange="setLanguage(this.value)"><option value="sk">Slovenčina</option><option value="en">English</option></select></div>
+<div><label>Jazyk správ bota do chatu</label><select id="setup-bot-lang" onchange="setBotLanguage(this.value)"><option value="same">Rovnaký ako jazyk aplikácie</option><option value="sk">Slovenčina</option><option value="en">English</option></select></div></div></section>
+<section class="card"><h2>🎨 Téma vzhľadu</h2>
+<p class="muted">Vyber si vzhľad celého dashboardu. Voľba sa uloží a ostane aj po reštarte či aktualizácii.</p>
+<div class="theme-grid">
+<button type="button" class="theme-option" data-theme-option="moderny" onclick="setTheme('moderny')"><span class="theme-swatch"><span style="background:#0a0a0c"></span><span style="background:#15151a"></span><span style="background:#e11d48"></span></span><b>Moderný tmavý</b><small>Tmavý dashboard v N1GHT farbách</small></button>
+<button type="button" class="theme-option" data-theme-option="neon" onclick="setTheme('neon')"><span class="theme-swatch"><span style="background:#070818"></span><span style="background:#ff2e7e"></span><span style="background:#22d3ee"></span></span><b>Gaming neón</b><small>Tmavomodrý neónový gaming štýl</small></button>
+<button type="button" class="theme-option" data-theme-option="minimal" onclick="setTheme('minimal')"><span class="theme-swatch"><span style="background:#ffffff"></span><span style="background:#f3f4f6"></span><span style="background:#e11d48"></span></span><b>Čistý minimalistický</b><small>Svetlý a vzdušný dizajn</small></button>
+<button type="button" class="theme-option" data-theme-option="kokpit" onclick="setTheme('kokpit')"><span class="theme-swatch"><span style="background:#2a0f18"></span><span style="background:#1a1620"></span><span style="background:#ff3b47"></span></span><b>Stream kokpit</b><small>Gradient sidebar a veľké karty</small></button>
+</div></section>
 <section class="card"><h2>👋 Prvé spustenie – nastavenie krok za krokom</h2>
 <p class="muted">N1GHT Bot je zadarmo pre každého streamera. Tokeny a heslá ostávajú
 len na tvojom PC v súbore <code>.env</code> vedľa aplikácie, nikam sa neposielajú.</p>
@@ -370,8 +547,19 @@ preto Redirect URI nastav presne na
 Botovi daj v kanáli moderátora.</p>
 <button onclick="connect('twitch')">Pripojiť Twitch</button></div>
 <div class="item"><b>YouTube</b> <span id="conn-youtube" class="badge"></span>
-<p class="muted">Google Cloud → YouTube Data API v3 → OAuth klient. Redirect URI nastav presne na
-<code id="redirect-youtube">http://127.0.0.1:8765/oauth/youtube</code></p>
+<p class="muted"><b>Návod krok za krokom:</b> 1. <b>console.cloud.google.com</b> →
+vytvor projekt. 2. <b>APIs &amp; Services → Library</b> → zapni
+<b>YouTube Data API v3</b>. 3. <b>OAuth consent screen</b> → External, vyplň
+názov a svoj e-mail, seba pridaj ako <b>Test user</b>. 4. <b>Credentials →
+Create credentials → OAuth client ID</b> → typ <b>Web application</b>.
+5. Do <b>Authorized redirect URIs</b> vlož presne
+<code id="redirect-youtube">http://127.0.0.1:8765/oauth/youtube</code>
+(cez ngrok doménu, ak ju máš vyplnenú vyššie – adresa sa tu sama prepíše).
+6. Client ID a Client Secret vlož do polí vyššie, ulož a klikni
+Pripojiť YouTube. Bot potom sám nájde live chat tvojho vysielania;
+príkazy fungujú, keď stream beží. Poznámka: YouTube API má dennú kvótu,
+pri veľmi dlhých streamoch môže chat ku koncu dňa prestať odpovedať –
+v Logoch to uvidíš.</p>
 <button onclick="connect('youtube')">Pripojiť YouTube</button></div>
 </div>
 <div class="item"><b>Kick webhooky (príjem správ z Kicku)</b>
@@ -398,7 +586,7 @@ V kategórii 📊 Prehľad (Stav platforiem) musí svietiť
 <div class="item"><b>📥 Import nastavení zo starého priečinka</b>
 <p class="muted">Appka má všetky funkcie, staré aj nové. Tvoje osobné pripojenia
 (Kick/Twitch, heslo, ngrok doména) a body sú ale len v starom priečinku bota.
-Sem vlož cestu k starému priečinku (napr. <code>C:\Users\jayni\Desktop\N1GHT Bot\n1ght-stream-bot</code>),
+Sem vlož cestu k starému priečinku (napr. <code>C:\Users\tvoje-meno\Desktop\N1GHT Bot\n1ght-stream-bot</code>),
 klikni Importovať, appku zavri a znova otvor. Potom môžeš starý priečinok vymazať.</p>
 <input id="import-path" placeholder="Cesta k starému priečinku bota" style="width:100%">
 <div style="margin-top:8px"><button onclick="importSettings()">Importovať nastavenia</button>
@@ -455,8 +643,89 @@ window.fetch=async (url,opts={})=>{
  return r;
 };
 if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(()=>{});
+// Jazyk appky (SK/EN): server vloží slovník do window.__N1GHT_I18N__.
+// Kľúč je slovenský zdrojový text, prípadne šablóna s {placeholder}.
+// Prekladajú sa textové uzly a atribúty; hodnoty polí (tvoje texty)
+// a logy sa nikdy neprekladajú. Chýbajúci preklad = slovenský text.
+const I18N=window.__N1GHT_I18N__||{language:'sk',bot_language:'same',dict:{}};
+const I18N_DICT=I18N.dict||{};
+const I18N_PATTERNS=Object.entries(I18N_DICT).filter(([k])=>k.includes('{'))
+ .map(([k,v])=>({re:new RegExp('^'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+   .replace(/\\\{[A-Za-z_][A-Za-z0-9_]*\\\}/g,'(.+?)')+'$','s'),v}));
+function trText(text){
+ const core=String(text??'').trim().replace(/\s+/g,' ');
+ if(!core||I18N.language==='sk')return text;
+ if(I18N_DICT[core]!==undefined)return I18N_DICT[core];
+ for(const {re,v} of I18N_PATTERNS){
+  const m=core.match(re);
+  if(m){let i=0;return v.replace(/\{[A-Za-z_][A-Za-z0-9_]*\}/g,()=>m[++i]??'');}
+ }
+ return text;
+}
+function trNode(node){
+ if(node.nodeType===3){
+  const parent=node.parentElement;
+  if(!parent||parent.closest('script,style,textarea,[data-no-i18n],#logs'))return;
+  const raw=node.nodeValue,core=raw.trim().replace(/\s+/g,' ');
+  if(!core)return;
+  const translated=trText(core);
+  if(translated!==core){
+   const lead=raw.match(/^\s*/)[0],tail=raw.match(/\s*$/)[0];
+   node.nodeValue=lead+translated+tail;
+  }
+  return;
+ }
+ if(node.nodeType!==1)return;
+ if(node.closest&&node.closest('script,style,textarea,[data-no-i18n],#logs'))return;
+ for(const attr of ['placeholder','title','aria-label','alt']){
+  const value=node.getAttribute&&node.getAttribute(attr);
+  if(value){const translated=trText(value);
+   if(translated!==value)node.setAttribute(attr,translated);}
+ }
+ node.childNodes.forEach(trNode);
+}
+function translatePage(){if(I18N.language!=='sk')trNode(document.body);}
+const _alert=window.alert.bind(window),_confirm=window.confirm.bind(window);
+window.alert=msg=>_alert(trText(msg));
+window.confirm=msg=>_confirm(trText(msg));
+document.documentElement.lang=I18N.language||'sk';
+document.title=trText(document.title);
+async function saveLanguage(language,botLanguage){
+ try{
+  await fetch('/api/language',{method:'POST',
+   headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({language,bot_language:botLanguage})});
+ }catch(e){}
+ location.reload();
+}
+function setLanguage(language){saveLanguage(language,I18N.bot_language||'same');}
+function setBotLanguage(botLanguage){saveLanguage(I18N.language||'sk',botLanguage);}
+function initLanguageSelects(){
+ const lang=$('lang-select'),setup=$('setup-lang'),bot=$('setup-bot-lang');
+ if(lang)lang.value=I18N.language||'sk';
+ if(setup)setup.value=I18N.language||'sk';
+ if(bot)bot.value=I18N.bot_language||'same';
+}
+const THEMES=['moderny','neon','minimal','kokpit'];
+let currentTheme=THEMES.includes(window.__N1GHT_THEME__)?window.__N1GHT_THEME__:'moderny';
+function applyTheme(theme){
+ currentTheme=THEMES.includes(theme)?theme:'moderny';
+ document.documentElement.dataset.theme=currentTheme;
+ const sel=$('theme-select');if(sel)sel.value=currentTheme;
+ document.querySelectorAll('[data-theme-option]').forEach(b=>
+  b.classList.toggle('active',b.dataset.themeOption===currentTheme));
+ const meta=document.querySelector('meta[name="theme-color"]');
+ if(meta)meta.content={moderny:'#0a0a0c',neon:'#070818',minimal:'#f7f7f8',kokpit:'#0d0a10'}[currentTheme];
+}
+async function setTheme(theme){
+ applyTheme(theme);
+ try{await fetch('/api/theme',{method:'POST',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({theme:currentTheme})});}catch(e){}
+}
+
 let cfg=null;
-const savebarTabs=['prehlad','prikazy','casovane','moderovanie','hry','song','notifikacie','widgety'];
+const savebarTabs=['prehlad','prikazy','casovane','moderovanie','hry','song','notifikacie','widgety','discord'];
 function showTab(name){
  if(!document.getElementById('panel-'+name)) name='prehlad';
  document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));
@@ -478,6 +747,11 @@ async function load(){
  const m=cfg.moderation;$('mod-enabled').checked=m.enabled;$('mod-timeout').value=m.timeout_seconds;
  $('mod-banned').value=(m.banned_words||[]).join(', ');$('mod-caps').checked=m.caps_enabled;
  $('mod-links').checked=m.links_enabled;$('mod-warning').value=m.warning_message||'';
+ $('mod-caps-min').value=m.caps_min_length??10;$('mod-caps-ratio').value=m.caps_ratio??0.8;
+ $('mod-domains').value=(m.allowed_domains||[]).join(', ');
+ $('mod-spam').checked=m.spam_enabled!==false;$('mod-exempt-subs').checked=!!m.exempt_subs;
+ $('mod-spam-limit').value=m.spam_repeat_limit??3;$('mod-spam-window').value=m.spam_window_seconds??30;
+ $('mod-warning-on').checked=m.warning_enabled!==false;
  const g=cfg.games||{};$('games-enabled').checked=!!g.enabled;$('games-plats').innerHTML=platChecks('games-plat',g.platforms||plats);
  $('games-start').value=g.starting_points??100;$('games-cd').value=g.cooldown_seconds??5;
  $('games-min').value=g.min_bet??10;$('games-max').value=g.max_bet??1000;
@@ -495,6 +769,40 @@ async function load(){
  $('raid-message').value=rd.message||'';
  const n=cfg.notifications;$('note-follow').value=n.kick_follow||'';$('note-sub').value=n.kick_sub||'';
  $('note-gift').value=n.kick_gift||'';$('note-discord').checked=!!n.discord_webhook_enabled;
+ const loy=cfg.loyalty||{};$('loyalty-enabled').checked=loy.enabled!==false;
+ $('loyalty-plats').innerHTML=platChecks('loyalty-plat',loy.platforms||plats);
+ $('loyalty-points').value=loy.points_per_interval??10;
+ $('loyalty-interval').value=loy.interval_minutes??10;
+ $('loyalty-window').value=loy.active_window_minutes??15;
+ $('loyalty-levels').value=(loy.levels||[]).map(l=>l.name+' = '+l.points).join('\n');
+ const snd=cfg.sound_alerts||{};$('sound-enabled').checked=snd.enabled!==false;
+ $('sound-plats').innerHTML=platChecks('sound-plat',snd.platforms||plats);
+ $('sound-price').value=snd.default_price??100;$('sound-volume').value=snd.volume??0.8;
+ $('sound-cd').value=snd.cooldown_seconds??30;$('sound-user-cd').value=snd.user_cooldown_seconds??60;
+ const cl=cfg.clips||{};$('clips-enabled').checked=cl.enabled!==false;
+ $('clips-plats').innerHTML=platChecks('clips-plat',cl.platforms||plats);
+ $('clips-cd').value=cl.cooldown_seconds??60;$('clips-who').value=cl.who||'everyone';
+ $('clips-discord').checked=!!cl.discord_webhook;
+ const fso=cfg.shoutout||{};$('follow-so-enabled').checked=fso.follow_enabled!==false;
+ $('follow-so-message').value=fso.follow_message||'';
+ $('follow-so-cd').value=fso.cooldown_seconds??120;
+ $('follow-so-user-cd').value=fso.user_cooldown_seconds??3600;
+ const fg=cfg.follower_goal||{};$('fg-enabled').checked=fg.enabled!==false;
+ $('fg-platform').value=fg.platform||'twitch';$('fg-goal').value=fg.goal??100;
+ $('fg-manual').value=fg.manual_current??0;$('fg-label').value=fg.label||'Cieľ followerov';
+ $('fg-api').checked=fg.use_api!==false;
+ const dc=cfg.discord||{};$('discord-enabled').checked=!!dc.enabled;
+ $('discord-welcome-on').checked=dc.welcome_enabled!==false;
+ $('discord-welcome-channel').value=dc.welcome_channel_id||'';
+ $('discord-welcome-message').value=dc.welcome_message||'Vitaj na serveri, {user}! 🌙';
+ $('discord-live-on').checked=dc.live_enabled!==false;
+ $('discord-live-plats').innerHTML=platChecks('discord-live-plat',dc.live_platforms||plats);
+ $('discord-live-channel').value=dc.live_channel_id||'';
+ $('discord-live-message').value=dc.live_message||'';
+ $('discord-live-ping').checked=!!dc.live_ping_role;
+ $('discord-live-role').value=dc.live_role_id||'';
+ $('discord-commands-on').checked=dc.commands_enabled!==false;
+ $('discord-prefix').value=dc.prefix||'!';
  $('tunnel-autostart').checked=(cfg.tunnel||{}).autostart!==false;
  const w=(cfg.widgets||{}).spotify||{};
  $('widget-spotify-autostart').checked=!!w.autostart;$('widget-spotify-path').value=w.path||'';
@@ -537,6 +845,7 @@ function renderTimers(){$('timers').innerHTML=cfg.timers.map((t,i)=>`<div class=
  <div>${platChecks('tim-plat-'+i,t.platforms||plats)}</div>
  <button class="ghost" onclick="cfg.timers.splice(${i},1);collect();renderTimers()">Zmazať</button></div>`).join('')}
 function collect(){
+ cfg.app={...(cfg.app||{}),language:$('setup-lang').value,bot_language:$('setup-bot-lang').value,theme:currentTheme};
  plats.forEach(p=>{cfg.platforms[p].enabled=$('plat-'+p).checked;cfg.platforms[p].channel=$('chan-'+p).value});
  cfg.commands=cfg.commands.map((c,i)=>({name:$('cmd-name-'+i).value.trim(),response:$('cmd-resp-'+i).value,
   cooldown_seconds:+$('cmd-cd-'+i).value,enabled:$('cmd-on-'+i).checked,
@@ -547,6 +856,13 @@ function collect(){
  const m=cfg.moderation;m.enabled=$('mod-enabled').checked;m.timeout_seconds=+$('mod-timeout').value;
  m.banned_words=$('mod-banned').value.split(',').map(s=>s.trim()).filter(Boolean);
  m.caps_enabled=$('mod-caps').checked;m.links_enabled=$('mod-links').checked;m.warning_message=$('mod-warning').value;
+ m.caps_min_length=+$('mod-caps-min').value||10;
+ m.caps_ratio=Math.max(0,Math.min(1,+$('mod-caps-ratio').value||0.8));
+ m.allowed_domains=$('mod-domains').value.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+ m.spam_enabled=$('mod-spam').checked;m.exempt_subs=$('mod-exempt-subs').checked;
+ m.spam_repeat_limit=+$('mod-spam-limit').value||3;
+ m.spam_window_seconds=+$('mod-spam-window').value||30;
+ m.warning_enabled=$('mod-warning-on').checked;
  cfg.games={...(cfg.games||{}),enabled:$('games-enabled').checked,platforms:plats.filter(p=>$('games-plat-'+p).checked),
   starting_points:+$('games-start').value,cooldown_seconds:+$('games-cd').value,
   min_bet:+$('games-min').value,max_bet:+$('games-max').value,
@@ -564,6 +880,45 @@ function collect(){
   message:$('raid-message').value.trim()};
  const n=cfg.notifications;n.kick_follow=$('note-follow').value;n.kick_sub=$('note-sub').value;
  n.kick_gift=$('note-gift').value;n.discord_webhook_enabled=$('note-discord').checked;
+ cfg.loyalty={enabled:$('loyalty-enabled').checked,
+  platforms:plats.filter(p=>$('loyalty-plat-'+p).checked),
+  points_per_interval:+$('loyalty-points').value||10,
+  interval_minutes:+$('loyalty-interval').value||10,
+  active_window_minutes:+$('loyalty-window').value||15,
+  levels:$('loyalty-levels').value.split('\n').map(line=>{
+   const i=line.lastIndexOf('=');if(i<0)return null;
+   const name=line.slice(0,i).trim(),points=parseInt(line.slice(i+1));
+   return name&&isFinite(points)?{name,points:Math.max(0,points)}:null;
+  }).filter(Boolean)};
+ cfg.sound_alerts={...(cfg.sound_alerts||{}),enabled:$('sound-enabled').checked,
+  platforms:plats.filter(p=>$('sound-plat-'+p).checked),
+  default_price:+$('sound-price').value||100,
+  volume:Math.max(0,Math.min(1,+$('sound-volume').value||0.8)),
+  cooldown_seconds:+$('sound-cd').value||0,
+  user_cooldown_seconds:+$('sound-user-cd').value||0};
+ cfg.clips={enabled:$('clips-enabled').checked,
+  platforms:plats.filter(p=>$('clips-plat-'+p).checked),
+  cooldown_seconds:+$('clips-cd').value||0,who:$('clips-who').value,
+  discord_webhook:$('clips-discord').checked};
+ cfg.shoutout={follow_enabled:$('follow-so-enabled').checked,
+  follow_message:$('follow-so-message').value.trim(),
+  cooldown_seconds:+$('follow-so-cd').value||0,
+  user_cooldown_seconds:+$('follow-so-user-cd').value||0};
+ cfg.follower_goal={enabled:$('fg-enabled').checked,platform:$('fg-platform').value,
+  goal:+$('fg-goal').value||100,manual_current:+$('fg-manual').value||0,
+  label:$('fg-label').value.trim()||'Cieľ followerov',use_api:$('fg-api').checked};
+ cfg.discord={enabled:$('discord-enabled').checked,
+  welcome_enabled:$('discord-welcome-on').checked,
+  welcome_channel_id:$('discord-welcome-channel').value.trim(),
+  welcome_message:$('discord-welcome-message').value.trim(),
+  live_enabled:$('discord-live-on').checked,
+  live_platforms:plats.filter(p=>$('discord-live-plat-'+p).checked),
+  live_channel_id:$('discord-live-channel').value.trim(),
+  live_message:$('discord-live-message').value.trim(),
+  live_ping_role:$('discord-live-ping').checked,
+  live_role_id:$('discord-live-role').value.trim(),
+  commands_enabled:$('discord-commands-on').checked,
+  prefix:$('discord-prefix').value.trim()||'!'};
  cfg.tunnel={autostart:$('tunnel-autostart').checked};
  cfg.widgets=cfg.widgets||{};
  cfg.widgets.spotify={autostart:$('widget-spotify-autostart').checked,
@@ -595,6 +950,10 @@ async function refreshStatus(){try{const s=await (await fetch('/api/status')).js
  renderWidgets(s.widgets||{});
  if(s.interactive) renderGiveaway(s.interactive.giveaway);
  renderShopPurchases((s.interactive||{}).shop_purchases||[]);
+ renderLoyalty((s.interactive||{}).loyalty);
+ renderSounds((s.interactive||{}).sound_alerts);
+ renderDiscord(s.discord);
+ renderFollowerGoal(s.follower_goal);
  renderOutro(s.outro);
  const q=(s.interactive||{}).song_queue||[];
  $('sr-status').textContent=q.length?('Fronta: '+q.map((x,i)=>`${i+1}. ${x.title} (@${x.user})`).join(' · ')):'Fronta je prázdna.';
@@ -942,7 +1301,125 @@ async function registerWebhooks(){
  const r=await (await fetch('/api/kick/register-webhooks',{method:'POST'})).json();
  $('kick-msg').textContent=r.message||'';
 }
+function renderLoyalty(loy){
+ const el=$('loyalty-top');if(!el||!loy)return;
+ el.innerHTML=loy.top&&loy.top.length?loy.top.map((r,i)=>
+  `${i+1}. @${escHtml(r.user)} (${escHtml(r.platform)}) – ${r.points} bodov · ${escHtml(r.level)}`).join('<br>')
+  :'Zatiaľ nikto.';
+}
+function renderSounds(sounds){
+ const el=$('sound-list');if(!el||!sounds)return;
+ el.innerHTML='Dostupné zvuky: '+Object.entries(sounds).map(([name,info])=>
+  `<b>${escHtml(name)}</b> (${info.price} b.${info.custom?', vlastný súbor':''})`).join(' · ');
+}
+async function testSound(){
+ const r=await (await fetch('/api/sound-alerts/test',{method:'POST',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({name:'fanfara'})})).json();
+ $('sound-msg').textContent=r.message||'';
+}
+let discordInviteUrl='';
+function renderDiscord(d){
+ if(!d)return;
+ $('discord-status').textContent=d.state||'…';
+ discordInviteUrl=d.invite_url||'';
+ $('discord-invite').disabled=!discordInviteUrl;
+ if(d.guilds&&d.guilds.length) renderDiscordGuilds(d.guilds);
+}
+function renderDiscordGuilds(guilds){
+ $('discord-guilds').innerHTML=guilds.map(g=>
+  `<div class="item"><b>${escHtml(g.name)}</b><br>`+
+  (g.channels||[]).map(c=>`#${escHtml(c.name)} – <code>${escHtml(c.id)}</code>
+   <button type="button" class="ghost" style="padding:2px 8px"
+    onclick="setDiscordChannel('${escHtml(c.id)}')">použiť pre oznámenia</button>
+   <button type="button" class="ghost" style="padding:2px 8px"
+    onclick="setDiscordWelcomeChannel('${escHtml(c.id)}')">použiť pre uvítanie</button>`).join('<br>')
+  +'</div>').join('');
+}
+function setDiscordChannel(id){$('discord-live-channel').value=id;
+ $('discord-msg').textContent='Kanál oznámení nastavený, nezabudni Uložiť nastavenia.';}
+function setDiscordWelcomeChannel(id){$('discord-welcome-channel').value=id;
+ $('discord-msg').textContent='Kanál uvítania nastavený, nezabudni Uložiť nastavenia.';}
+function openDiscordInvite(){
+ if(discordInviteUrl) window.open(discordInviteUrl,'_blank');
+ else $('discord-msg').textContent='Najprv v Setupe vyplň Discord Application ID a ulož.';
+}
+async function refreshDiscord(){
+ $('discord-msg').textContent='Načítavam servery…';
+ const r=await (await fetch('/api/discord/refresh',{method:'POST',
+  headers:{'Content-Type':'application/json'},body:'{}'})).json();
+ renderDiscord(r.discord);
+ $('discord-msg').textContent=r.discord&&r.discord.guilds&&r.discord.guilds.length
+  ?'Servery načítané, vyber kanály tlačidlami.':'Žiadny server – skontroluj token a či je bot pozvaný na server.';
+}
+async function testDiscord(){
+ const channel_id=$('discord-live-channel').value.trim();
+ if(!channel_id){$('discord-msg').textContent='Najprv vyplň ID kanála oznámení.';return;}
+ const r=await (await fetch('/api/discord/test',{method:'POST',
+  headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({channel_id})})).json();
+ $('discord-msg').textContent=r.message||'';
+ renderDiscord(r.discord);
+}
+function renderFollowerGoal(fg){
+ const el=$('follower-goal-status');if(!el||!fg)return;
+ el.textContent=fg.current+' / '+fg.goal+' ('+fg.percent+' %, '+fg.source+')';
+}
+// Patch notes: po aktualizácii vyskočí okno „Čo je nové“ raz pre
+// danú verziu; tlačidlo Rozumiem si verziu zapamätá v nastaveniach.
+// Pri čistej inštalácii okno nevyskakuje, verzia sa označí potichu.
+// Neskôr sa okno otvára tlačidlom v karte Novinky (aj s históriou).
+let patchNotesData=null;
+function patchNotesHtml(entries){
+ return entries.map(e=>`<div class="patch-notes-version"><h3>Verzia ${escHtml(e.version)}</h3>`+
+  e.categories.map(c=>`<div class="patch-notes-cat"><h4>${escHtml(c.label)}</h4><ul>`+
+   c.items.map(i=>`<li>${escHtml(i)}</li>`).join('')+'</ul></div>').join('')+'</div>').join('');
+}
+async function ackPatchNotes(){
+ try{
+  await fetch('/api/patch-notes/ack',{method:'POST',
+   headers:{'Content-Type':'application/json'},body:'{}'});
+  if(cfg){cfg.app=cfg.app||{};
+   cfg.app.seen_patch_notes_version=patchNotesData?patchNotesData.current_version:'';}
+  if(patchNotesData){patchNotesData.seen_version=patchNotesData.current_version;
+   patchNotesData.show=false;}
+ }catch(e){}
+}
+function openPatchNotes(history){
+ if(!patchNotesData)return;
+ const entries=history?patchNotesData.history:patchNotesData.notes;
+ if(!entries||!entries.length)return;
+ $('patch-notes-title').textContent=history
+  ?'📜 Patch notes':'🎉 Čo je nové vo verzii '+patchNotesData.current_version;
+ $('patch-notes-body').innerHTML=patchNotesHtml(entries);
+ $('patch-notes-overlay').classList.add('show');
+ $('patch-notes-ok').focus();
+}
+function closePatchNotes(){
+ $('patch-notes-overlay').classList.remove('show');
+ ackPatchNotes();
+}
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&$('patch-notes-overlay').classList.contains('show'))
+  closePatchNotes();});
+$('patch-notes-overlay').addEventListener('click',e=>{
+ if(e.target===$('patch-notes-overlay'))closePatchNotes();});
+async function loadPatchNotes(){
+ try{
+  patchNotesData=await (await fetch('/api/patch-notes')).json();
+  $('patch-notes-card-version').textContent=patchNotesData.current_version;
+  const current=(patchNotesData.history||[])[0];
+  $('patch-notes-card').innerHTML=current
+   ?patchNotesHtml([current]):'Zatiaľ žiadne novinky.';
+  if(patchNotesData.fresh_install)ackPatchNotes();
+  else if(patchNotesData.show)openPatchNotes(false);
+ }catch(e){}
+}
+
+initLanguageSelects();applyTheme(currentTheme);translatePage();
+new MutationObserver(mutations=>{for(const m of mutations){if(m.type==='characterData')trNode(m.target);m.addedNodes&&m.addedNodes.forEach(trNode);}}).observe(document.body,{childList:true,subtree:true,characterData:true});
 loadSetup();
+loadPatchNotes();
 
 showTab(location.hash.slice(1)||'prehlad');
 load();checkUpdate(false);setTimeout(()=>checkUpdate(false),8000);

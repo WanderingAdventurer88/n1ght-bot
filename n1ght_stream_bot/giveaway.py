@@ -53,7 +53,8 @@ import time
 from pathlib import Path
 
 from .config import ROOT
-from .engine import ChatMessage
+from .engine import ChatMessage, _resolve_language
+from .i18n import t
 
 log = logging.getLogger("n1ght-bot.giveaway")
 HISTORY_PATH = Path(os.environ.get("N1GHT_GIVEAWAY_HISTORY",
@@ -149,9 +150,10 @@ def detect_tier(roles) -> int:
     return 1 if is_sub else 0
 
 
-def _fmt_weight(weight: float) -> str:
-    """Váha po slovensky: 1.2 -> "1,2", 2.0 -> "2"."""
-    return f"{float(weight):g}".replace(".", ",")
+def _fmt_weight(weight: float, language: str = "sk") -> str:
+    """Váha podľa jazyka: SK 1.2 -> "1,2", EN "1.2", 2.0 -> "2"."""
+    text = f"{float(weight):g}"
+    return text if language == "en" else text.replace(".", ",")
 
 
 def battle_duration(entrants: int) -> float:
@@ -167,8 +169,11 @@ def battle_duration(entrants: int) -> float:
 
 class GiveawayManager:
     def __init__(self, points=None, rng: random.Random | None = None,
-                 history_path: Path | None = None):
+                 history_path: Path | None = None,
+                 language=None, config_provider=None):
         self.points = points
+        self._language = language
+        self._config_provider = config_provider
         self.rng = rng or random.Random()
         self.history_path = history_path or HISTORY_PATH
         self._lock = threading.Lock()
@@ -181,6 +186,11 @@ class GiveawayManager:
         self._winner: dict | None = None
         self._winner_messages: list[dict] = []
         self.history: list[dict] = self._load_history()
+
+    @property
+    def _lang(self) -> str:
+        return _resolve_language(self._language,
+                                 self._config_provider)
 
     # ------------------------------------------------------------ história
     def _load_history(self) -> list[dict]:
@@ -272,9 +282,11 @@ class GiveawayManager:
         prize = (prize or "").strip()
         keyword = (keyword or "!giveaway").strip().lower()
         if not prize:
-            return False, "Zadaj cenu giveaway."
+            return False, t("Zadaj cenu giveaway.", self._lang)
         if not keyword or " " in keyword:
-            return False, "Kľúčové slovo musí byť jedno slovo, napr. !giveaway."
+            return False, t(
+                "Kľúčové slovo musí byť jedno slovo, napr. !giveaway.",
+                self._lang)
         legacy_weight = _clamp_sub_weight(sub_weight)
         explicit_mode = (str(chance_mode).strip().lower()
                          if chance_mode is not None else None)
@@ -318,37 +330,48 @@ class GiveawayManager:
             # Nová giveaway = nový panel víťaza.
             self._winner = None
             self._winner_messages = []
+        lang = self._lang
         conditions = []
         if subs_only:
-            conditions.append("len pre subov/členov")
+            conditions.append(t("len pre subov/členov", lang))
         if mode == "equal":
-            conditions.append("všetci majú rovnakú šancu")
+            conditions.append(t("všetci majú rovnakú šancu", lang))
         elif legacy:
-            conditions.append(
-                f"subovia majú {_fmt_weight(legacy_weight)}× väčšiu šancu")
+            conditions.append(t(
+                "subovia majú {weight}× väčšiu šancu", lang,
+                weight=_fmt_weight(legacy_weight, lang)))
         else:
-            conditions.append(
-                "subovia majú väčšiu šancu: "
-                f"Tier 1 {_fmt_weight(weights['tier1'])}×, "
-                f"Tier 2 {_fmt_weight(weights['tier2'])}×, "
-                f"Tier 3 {_fmt_weight(weights['tier3'])}×")
+            conditions.append(t(
+                "subovia majú väčšiu šancu: Tier 1 {tier1}×, "
+                "Tier 2 {tier2}×, Tier 3 {tier3}×", lang,
+                tier1=_fmt_weight(weights["tier1"], lang),
+                tier2=_fmt_weight(weights["tier2"], lang),
+                tier3=_fmt_weight(weights["tier3"], lang)))
         if min_points:
-            conditions.append(f"minimálne {int(min_points)} bodov")
+            conditions.append(t("minimálne {points} bodov", lang,
+                                points=int(min_points)))
         suffix = f" ({', '.join(conditions)})" if conditions else ""
-        duration = (f" Prihlasovanie beží {float(duration_minutes):g} minút."
+        duration = (t(" Prihlasovanie beží {minutes} minút.", lang,
+                      minutes=f"{float(duration_minutes):g}")
                     if duration_minutes else "")
-        return True, (f"🎁 GIVEAWAY o {prize}!{suffix} Prihlás sa napísaním "
-                      f"{keyword} do chatu.{duration} Veľa šťastia! 🍀")
+        return True, t(
+            "🎁 GIVEAWAY o {prize}!{suffix} Prihlás sa napísaním "
+            "{keyword} do chatu.{duration} Veľa šťastia! 🍀", lang,
+            prize=prize, suffix=suffix, keyword=keyword,
+            duration=duration)
 
     def stop(self) -> tuple[bool, str]:
         with self._lock:
             if not self.active:
-                return False, "Žiadna giveaway práve nebeží."
+                return False, t("Žiadna giveaway práve nebeží.",
+                                self._lang)
             count = len(self.active["entrants"])
             prize = self.active["prize"]
             self.active = None
             # Víťaz a jeho správy zostávajú v paneli do ďalšej giveaway.
-        return True, f"🎁 Giveaway o {prize} ukončená. Účastníkov: {count}."
+        return True, t(
+            "🎁 Giveaway o {prize} ukončená. Účastníkov: {count}.",
+            self._lang, prize=prize, count=count)
 
     def _is_open(self, now: float) -> bool:
         return bool(self.active) and (
@@ -362,9 +385,11 @@ class GiveawayManager:
             if (active and active["ends_at"] and now > active["ends_at"]
                     and not active["closed_announced"]):
                 active["closed_announced"] = True
-                return [f"🎁 Prihlasovanie do giveaway o {active['prize']} je "
-                        f"uzavreté. Účastníkov: {len(active['entrants'])}. "
-                        "Losujeme čoskoro! 🍀"]
+                return [t(
+                    "🎁 Prihlasovanie do giveaway o {prize} je "
+                    "uzavreté. Účastníkov: {count}. Losujeme čoskoro! 🍀",
+                    self._lang, prize=active["prize"],
+                    count=len(active["entrants"]))]
         return []
 
     # ------------------------------------------------------------ prihlasovanie
@@ -381,16 +406,21 @@ class GiveawayManager:
             if text != keyword and not text.startswith(keyword + " "):
                 return None
             if not self._is_open(now):
-                return f"@{msg.user}, prihlasovanie do giveaway je už uzavreté."
+                return t("@{user}, prihlasovanie do giveaway je už "
+                         "uzavreté.", self._lang, user=msg.user)
             tier = detect_tier(msg.roles)
             if active["subs_only"] and tier <= 0:
-                return (f"@{msg.user}, táto giveaway je len pre subov/členov. "
-                        "Ďakujeme za podporu! 💜")
+                return t("@{user}, táto giveaway je len pre "
+                         "subov/členov. Ďakujeme za podporu! 💜",
+                         self._lang, user=msg.user)
             if active["min_points"] and self.points is not None:
                 balance = self.points.balance(msg.platform, msg.user)
                 if balance < active["min_points"]:
-                    return (f"@{msg.user}, na giveaway treba aspoň "
-                            f"{active['min_points']} bodov, máš {balance}.")
+                    return t("@{user}, na giveaway treba aspoň "
+                             "{points} bodov, máš {balance}.",
+                             self._lang, user=msg.user,
+                             points=active["min_points"],
+                             balance=balance)
             key = f"{msg.platform}:{msg.user.lower()}"
             # Jedno meno = jedno prihlásenie naprieč platformami: ak je
             # rovnaké meno (bez ohľadu na veľkosť písmen) už prihlásené
@@ -406,9 +436,10 @@ class GiveawayManager:
                 if key in active["rejected_dupes"]:
                     return None
                 active["rejected_dupes"].add(key)
-                return (f"@{msg.user}, meno {msg.user} už je v giveaway "
-                        f"prihlásené (z platformy {dupe['platform']}), "
-                        "jedno meno = jedno prihlásenie.")
+                return t("@{user}, meno {user} už je v giveaway "
+                         "prihlásené (z platformy {platform}), jedno "
+                         "meno = jedno prihlásenie.", self._lang,
+                         user=msg.user, platform=dupe["platform"])
             if key in active["entrants"]:
                 # Už je prihlásený; tier si len zvýš podľa odznaku,
                 # bez spamu a bez zníženia ručne nastaveného tieru.
@@ -423,7 +454,10 @@ class GiveawayManager:
                                        "tier": tier}
             count = len(active["entrants"])
             if active["confirm_entries"]:
-                return f"🎁 @{msg.user} je v hre o {active['prize']}! (účastníkov: {count})"
+                return t("🎁 @{user} je v hre o {prize}! "
+                         "(účastníkov: {count})", self._lang,
+                         user=msg.user, prize=active["prize"],
+                         count=count)
             return None
 
     def set_tier(self, platform: str, user: str,
@@ -434,20 +468,25 @@ class GiveawayManager:
         try:
             tier = int(tier)
         except (TypeError, ValueError):
-            return False, "Tier musí byť číslo 0–3."
+            return False, t("Tier musí byť číslo 0–3.", self._lang)
         if tier < 0 or tier > 3:
-            return False, "Tier musí byť číslo 0–3."
+            return False, t("Tier musí byť číslo 0–3.", self._lang)
         with self._lock:
             if not self.active:
-                return False, "Žiadna giveaway práve nebeží."
+                return False, t("Žiadna giveaway práve nebeží.",
+                                self._lang)
             key = f"{platform}:{str(user).lower()}"
             entrant = self.active["entrants"].get(key)
             if not entrant:
-                return False, "Taký účastník v giveaway nie je."
+                return False, t("Taký účastník v giveaway nie je.",
+                                self._lang)
             entrant["tier"] = tier
             entrant["sub"] = tier > 0
-            label = f"Tier {tier} ⭐" if tier > 0 else "nie sub"
-            return True, f"@{entrant['user']} označený ako {label}."
+            label = (t("Tier {tier} ⭐", self._lang, tier=tier)
+                     if tier > 0 else t("nie sub", self._lang))
+            return True, t("@{user} označený ako {label}.",
+                           self._lang, user=entrant["user"],
+                           label=label)
 
     def set_sub(self, platform: str, user: str,
                 sub: bool) -> tuple[bool, str]:
@@ -455,18 +494,23 @@ class GiveawayManager:
         True = tier aspoň 1 (vyšší tier zostáva), False = tier 0."""
         with self._lock:
             if not self.active:
-                return False, "Žiadna giveaway práve nebeží."
+                return False, t("Žiadna giveaway práve nebeží.",
+                                self._lang)
             key = f"{platform}:{str(user).lower()}"
             entrant = self.active["entrants"].get(key)
             if not entrant:
-                return False, "Taký účastník v giveaway nie je."
+                return False, t("Taký účastník v giveaway nie je.",
+                                self._lang)
             if sub:
                 entrant["tier"] = max(1, self._entrant_tier(entrant))
             else:
                 entrant["tier"] = 0
             entrant["sub"] = bool(sub)
-            label = "sub ⭐" if sub else "nie sub"
-            return True, f"@{entrant['user']} označený ako {label}."
+            label = (t("sub ⭐", self._lang) if sub
+                     else t("nie sub", self._lang))
+            return True, t("@{user} označený ako {label}.",
+                           self._lang, user=entrant["user"],
+                           label=label)
 
     # ------------------------------------------------------------ panel víťaza
     def record_winner_message(self, msg,
@@ -518,15 +562,17 @@ class GiveawayManager:
         """Vylosuje výhercu (volaj pod zámkom). Vracia (active, winner)."""
         active = self.active
         if not active:
-            return None, "Žiadna giveaway práve nebeží."
+            return None, t("Žiadna giveaway práve nebeží.", self._lang)
         entrants = list(active["entrants"].values())
         if not entrants:
-            return None, "Zatiaľ sa nikto neprihlásil, nie je koho losovať."
+            return None, t("Zatiaľ sa nikto neprihlásil, nie je koho "
+                           "losovať.", self._lang)
         pool = [e for e in entrants
                 if f"{e['platform']}:{e['user'].lower()}" not in active["winners"]]
         if not pool:
-            return None, ("Všetci účastníci už boli vylosovaní. Spusti novú "
-                          "giveaway, ak chceš losovať znova.")
+            return None, t("Všetci účastníci už boli vylosovaní. "
+                           "Spusti novú giveaway, ak chceš losovať "
+                           "znova.", self._lang)
         winner = self._pick_winner(pool, active)
         active["winners"].append(f"{winner['platform']}:{winner['user'].lower()}")
         # Panel víťaza: nový víťaz (aj pri prelosovaní), prázdne správy.
@@ -549,10 +595,13 @@ class GiveawayManager:
             if active is None:
                 return False, winner
             prize = active["prize"]
-        prefix = "🏆 Prelosované! " if redraw else "🏆 "
-        return True, (f"{prefix}@{winner['user']} vyhráva giveaway "
-                      f"o {prize}! Gratulujeme, ozvi sa do 2 minút, "
-                      "inak losujeme znova.")
+        prefix = (t("🏆 Prelosované! ", self._lang)
+                  if redraw else "🏆 ")
+        return True, t(
+            "{prefix}@{user} vyhráva giveaway o {prize}! "
+            "Gratulujeme, ozvi sa do 2 minút, inak losujeme znova.",
+            self._lang, prefix=prefix, user=winner["user"],
+            prize=prize)
 
     # ------------------------------------------------------ battle royale
     def start_battle(self, redraw: bool = False, arena: str = "gladiator",
@@ -568,8 +617,10 @@ class GiveawayManager:
         with self._lock:
             active = self.active
             if active and len(active["entrants"]) < 2:
-                return False, ("Na battle animáciu treba aspoň 2 účastníkov. "
-                               "S jedným použi klasické losovanie."), None
+                return False, t(
+                    "Na battle animáciu treba aspoň 2 účastníkov. "
+                    "S jedným použi klasické losovanie.",
+                    self._lang), None
             active, winner = self._draw_locked(redraw)
             if active is None:
                 return False, winner, None
@@ -606,14 +657,20 @@ class GiveawayManager:
             prize = active["prize"]
             chance_mode = self.battle["chance_mode"]
             tier_weights = dict(self.battle["tier_weights"])
-        verb = "Prelosovanie" if redraw else "Losovanie"
-        announce = (f"⚔️ {verb} giveaway o {prize} ako BATTLE ROYALE! "
-                    f"{len(entrants)} bojovníkov vstupuje do arény, "
-                    "posledný zostávajúci vyhráva! 🏆")
-        prefix = "🏆 Prelosované! " if redraw else "🏆 "
-        winner_message = (f"{prefix}@{winner['user']} vyhráva giveaway "
-                          f"o {prize}! Gratulujeme, ozvi sa do 2 minút, "
-                          "inak losujeme znova.")
+        verb = (t("Prelosovanie", self._lang) if redraw
+                else t("Losovanie", self._lang))
+        announce = t(
+            "⚔️ {verb} giveaway o {prize} ako BATTLE ROYALE! "
+            "{count} bojovníkov vstupuje do arény, posledný "
+            "zostávajúci vyhráva! 🏆", self._lang, verb=verb,
+            prize=prize, count=len(entrants))
+        prefix = (t("🏆 Prelosované! ", self._lang)
+                  if redraw else "🏆 ")
+        winner_message = t(
+            "{prefix}@{user} vyhráva giveaway o {prize}! "
+            "Gratulujeme, ozvi sa do 2 minút, inak losujeme znova.",
+            self._lang, prefix=prefix, user=winner["user"],
+            prize=prize)
         # announce_delay = duration; dashboard si pridáva 1 s rezervu,
         # takže oznámenie víťaza je duration + 1 ako doteraz.
         return True, announce, {"duration": duration,

@@ -47,9 +47,22 @@ _lock = threading.Lock()
 _release_cache: dict | None = None
 
 
+LEGACY_VERSIONS = {
+    "2026.12.31.1": (0, 9, 0),
+    "2026.12.31.2": (1, 0, 0),
+    # Prechodový tag: stará appka 1.0.0 (2026.12.31.2) porovnáva
+    # dátumovo, preto tento release nesie starý tag, hoci appka
+    # vnútri je verzia 1.1.0. Ďalšie releasy už idú ako v1.2.0 atď.
+    "2026.12.31.3": (1, 1, 0),
+}
+
+
 def parse_version(text: str) -> tuple[int, ...]:
-    """'v2026.12.31.2' -> (2026, 12, 31, 2); nečíselné časti = 0."""
+    """'v1.1.0' -> (1, 1, 0); staré dátumové verzie sa mapujú
+    na sémantické, nečíselné časti = 0."""
     text = (text or "").strip().lstrip("vV")
+    if text in LEGACY_VERSIONS:
+        return LEGACY_VERSIONS[text]
     parts = []
     for chunk in text.split("."):
         digits = "".join(c for c in chunk if c.isdigit())

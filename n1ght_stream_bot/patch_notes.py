@@ -1,0 +1,214 @@
+"""Patch notes: jediný zdroj pravdy pre okno „Čo je nové“ aj README.
+
+Pri novej verzii stačí pridať záznam na začiatok PATCH_NOTES
+(najnovšia verzia prvá) a do README vložiť výstup render_markdown().
+Kategórie bez bodov sa v okne ani v README nezobrazujú.
+Do patch notes patria len nové/zmenené veci, žiadne tajné príkazy
+ani osobné údaje.
+"""
+from __future__ import annotations
+
+from . import __version__, i18n
+
+# Poradie a popisky kategórií v okne aj v README.
+CATEGORIES: tuple[tuple[str, str], ...] = (
+    ("added", "✨ Pridané"),
+    ("fixed", "🛠️ Opravené"),
+    ("changed", "🔄 Zmenené"),
+    ("removed", "🗑️ Odstránené"),
+)
+
+PATCH_NOTES: list[dict] = [
+    {
+        "version": "1.1.0",
+        "added": [
+            "Témy vzhľadu dashboardu: Moderný tmavý, Gaming neón, "
+            "Čistý minimalistický a Stream kokpit. Prepneš ich v hlavičke "
+            "alebo v Setupe a voľba sa pamätá aj po aktualizácii.",
+            "Prepínanie jazyka slovenčina/angličtina: appka aj správy "
+            "bota, prepínač v dashboarde a v Setupe.",
+            "Discord modul: vlastný Discord bot v appke (uvítanie členov, "
+            "live oznámenia, !ping a vlastné príkazy), sprievodca "
+            "v kategórii Discord. Predvolene je vypnutý.",
+            "Zvukové alerty za body: !zvuk <meno> a zoznam !zvuky, "
+            "OBS widget /sound-alerts, vstavané aj vlastné zvuky "
+            "z priečinka sounds.",
+            "Príkaz !clip: na Twitchi vytvorí klip cez API a pošle odkaz "
+            "do chatu (po aktualizácii treba v Setupe znova Pripojiť "
+            "Twitch); na Kicku a YouTube bot zrozumiteľne povie, že clip "
+            "API pre botov nemajú.",
+            "Cieľ followerov: OBS widget /follower-goal s progresom, "
+            "počet z API platformy alebo ručne z dashboardu.",
+            "Automatický shoutout pri followe s odkazom na kanál "
+            "a ochranou proti spamu.",
+            "Loyalty úrovne: body za aktivitu v chate, príkaz !uroven "
+            "a prehľad najvernejších divákov v dashboarde.",
+            "Okno „Čo je nové“ po aktualizácii: po prvom spustení novej "
+            "verzie ukáže, čo bolo pridané, opravené, zmenené alebo "
+            "odstránené. Neskôr ho otvoríš v Prehľade v karte Novinky.",
+            "YouTube: nový člen a Super Chat sa ohlásia v chate.",
+        ],
+        "fixed": [
+            "Moderovanie: timeout už posiela správne ID používateľa "
+            "na všetkých platformách.",
+            "YouTube live chat: bot ignoruje vlastné správy a históriu "
+            "chatu po pripojení, príkazy sa nevykonajú spätne.",
+        ],
+        "changed": [
+            "Nové číslovanie verzií: táto verzia je 1.1.0, "
+            "predchádzajúca vydaná appka je 1.0.0.",
+            "Ikona appky je naše N1GHT logo.",
+            "YouTube: podrobný Google Cloud sprievodca priamo v Setupe.",
+            "Moderovanie: v dashboarde sa dajú nastaviť povolené domény, "
+            "CAPS a spam prahy, výnimka pre subov/členov a varovná správa.",
+        ],
+        "removed": [],
+    },
+    {
+        "version": "1.0.0",
+        "added": [
+            "Plnohodnotná Windows aplikácia N1GHT-Bot.exe s vlastným oknom.",
+            "Aktualizácie cez GitHub: banner „Dostupná aktualizácia“, "
+            "stiahnutie, overenie checksumu a reštart appky.",
+            "Import nastavení zo starého priečinka v Setupe.",
+            "Sprievodca „Prvé spustenie“ a autostart po prihlásení "
+            "do Windowsu.",
+        ],
+        "fixed": [],
+        "changed": [
+            "Predvolené nastavenia sú neutrálne, appku môže používať "
+            "každý streamer s vlastnými účtami.",
+        ],
+        "removed": [],
+    },
+    {
+        "version": "0.9.0",
+        "added": [
+            "Minihry o body: !duel, !kviz a !loteria.",
+            "Obchod za body: !obchod a !kupit, nákupy vidno v dashboarde.",
+            "Príkaz !help so zoznamom príkazov pre divákov.",
+        ],
+        "fixed": [],
+        "changed": [],
+        "removed": [],
+    },
+]
+
+
+LEGACY_VERSIONS = {
+    "2026.12.31.1": (0, 9, 0),
+    "2026.12.31.2": (1, 0, 0),
+    "2026.12.31.3": (1, 1, 0),
+}
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    """Verzia ako tuple čísel na porovnanie; nečíselné časti sú 0.
+
+    Staré dátumové verzie sa mapujú na sémantické (2026.12.31.2
+    je 1.0.0), aby aktualizácia na 1.1.0 bola správne novšia.
+    """
+    legacy = LEGACY_VERSIONS.get(str(version or "").strip().lstrip("v"))
+    if legacy:
+        return legacy
+    parts = []
+    for part in str(version or "").strip().lstrip("v").split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts) or (0,)
+
+
+def notes_for(version: str) -> dict | None:
+    for entry in PATCH_NOTES:
+        if entry["version"] == version:
+            return entry
+    return None
+
+
+def _public_entry(entry: dict, language: str = i18n.DEFAULT_LANGUAGE) -> dict:
+    """Záznam len s kategóriami, ktoré majú aspoň jeden bod.
+
+    Popisky kategórií a položky sa preložia do jazyka appky
+    (chýbajúci preklad padá na slovenský zdrojový text).
+    """
+    categories = [
+        {"key": key,
+         "label": i18n.translate_message(label, language),
+         "items": [i18n.translate_message(item, language)
+                   for item in entry.get(key) or []]}
+        for key, label in CATEGORIES
+        if entry.get(key)
+    ]
+    return {"version": entry["version"], "categories": categories}
+
+
+def seen_version(config: dict) -> str:
+    app = (config or {}).get("app") or {}
+    return str(app.get("seen_patch_notes_version") or "").strip()
+
+
+def state(config: dict, *, current: str = __version__,
+          has_existing_data: bool = False) -> dict:
+    """Či po štarte ukázať okno „Čo je nové“ a s akým obsahom.
+
+    - seen == current: okno sa už pre túto verziu ukázalo, neukazovať.
+    - seen je staršia verzia: ukázať záznamy novšie ako seen
+      (pri preskočení verzií všetky medzitým).
+    - seen chýba a existujú dáta z predchádzajúcej inštalácie
+      (config/.env/body): aktualizácia zo staršej verzie bez tejto
+      funkcie, ukázať záznam aktuálnej verzie.
+    - seen chýba a žiadne dáta: čistá inštalácia, okno nevyskakuje
+      (dashboard si verziu potichu označí ako videnú).
+    """
+    seen = seen_version(config)
+    language = i18n.ui_language(config)
+    fresh = not seen and not has_existing_data
+    show = False
+    entries: list[dict] = []
+    if seen == current or version_key(seen) > version_key(current):
+        show = False
+    elif seen:
+        entries = [e for e in PATCH_NOTES
+                   if version_key(seen) < version_key(e["version"])
+                   <= version_key(current)]
+        show = bool(entries)
+    elif has_existing_data:
+        entry = notes_for(current)
+        entries = [entry] if entry else []
+        show = bool(entries)
+    return {
+        "current_version": current,
+        "seen_version": seen,
+        "fresh_install": fresh,
+        "show": show,
+        "notes": [_public_entry(e, language) for e in entries],
+        "history": [_public_entry(e, language) for e in PATCH_NOTES],
+    }
+
+
+def acknowledge(config: dict, *, current: str = __version__) -> dict:
+    """Označ aktuálnu verziu ako videnú priamo v configu."""
+    app = config.setdefault("app", {})
+    if not isinstance(app, dict):
+        app = {}
+        config["app"] = app
+    app["seen_patch_notes_version"] = current
+    return config
+
+
+def render_markdown(version: str | None = None) -> str:
+    """Patch notes ako Markdown do README (jeden zdroj pravdy)."""
+    entry = notes_for(version or __version__)
+    if entry is None:
+        return ""
+    lines = [f"## Patch notes {entry['version']}", "",
+             "Len nové a zmenené v tejto verzii:", ""]
+    for key, label in CATEGORIES:
+        items = entry.get(key) or []
+        if not items:
+            continue
+        lines.append(f"### {label}")
+        lines.append("")
+        lines.extend(f"- {item}" for item in items)
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"

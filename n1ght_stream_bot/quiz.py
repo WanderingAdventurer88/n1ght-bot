@@ -1,4 +1,4 @@
-"""Kvízové otázky pre !kviz (slovenčina, hry + všeobecný prehľad).
+"""Kvízové otázky pre !kviz (slovenčina aj angličtina, hry + všeobecný prehľad).
 
 Každá otázka: (otázka, [prijateľné odpovede]). Odpovede sa porovnávajú
 bez diakritiky, veľkých písmen a interpunkcie, takže stačí napísať
@@ -59,6 +59,77 @@ QUESTIONS: list[tuple[str, list[str]]] = [
     ("Ktorý šport sa hrá s pukom na ľade?", ["hokej"]),
     ("Ako sa volá najväčší oceán na Zemi?", ["tichy ocean", "pacifik"]),
 ]
+
+
+# Anglická banka otázok (rovnaký počet a poradie tém ako slovenská).
+# Odpovede v angličtine, čísla ostávajú; pri vlastných menách sa
+# prijíma aj slovenský tvar.
+QUESTIONS_EN: list[tuple[str, list[str]]] = [
+    ("How many players does a football (soccer) team have on the pitch?",
+     ["11", "eleven"]),
+    ("What is the capital city of France?", ["paris"]),
+    ("How many minutes are there in an hour?", ["60", "sixty"]),
+    ("What is the largest planet in the Solar System?", ["jupiter"]),
+    ("How many sides does a triangle have?", ["3", "three"]),
+    ("What colour do you get by mixing blue and yellow?", ["green"]),
+    ("In which year did humans first land on the Moon?", ["1969"]),
+    ("What is the longest river in the world?", ["nile", "the nile"]),
+    ("How many days does a leap year have?", ["366"]),
+    ("What is the largest mammal in the world?",
+     ["blue whale", "whale"]),
+    ("What is the capital city of Slovakia?", ["bratislava"]),
+    ("What is 7 x 8?", ["56", "fifty six", "fifty-six"]),
+    ("Which metal is liquid at room temperature?", ["mercury"]),
+    ("What is the highest peak in Slovakia?",
+     ["gerlachovsky stit", "gerlach"]),
+    ("How many players does an ice hockey team have on the ice, including the goalie?",
+     ["6", "six"]),
+    ("In which game do you build with blocks and fight creepers?",
+     ["minecraft"]),
+    ("What is the name of the main character in The Legend of Zelda series?",
+     ["link"]),
+    ("In which game does an Italian plumber jump on mushrooms?",
+     ["mario", "super mario"]),
+    ("How many players does a Counter-Strike 2 team have in a match?",
+     ["5", "five"]),
+    ("What is the CS2 map with two bomb sites A and B, named after a desert?",
+     ["dust2", "dust 2"]),
+    ("Which company created the PlayStation?", ["sony"]),
+    ("What is the virtual currency in Fortnite called?",
+     ["v-bucks", "vbucks", "v bucks"]),
+    ("In which game do you drop from a plane onto an island with 100 players?",
+     ["fortnite", "pubg"]),
+    ("What is the best-selling game of all time?", ["minecraft"]),
+    ("Which Pokemon is a yellow electric mouse?", ["pikachu"]),
+    ("What is the capital city of Japan?", ["tokyo"]),
+    ("How many continents are there on Earth?", ["7", "seven"]),
+    ("Which organ pumps blood around the body?", ["heart", "the heart"]),
+    ("What is the chemical symbol for water?", ["h2o"]),
+    ("How many seconds are there in a minute?", ["60", "sixty"]),
+    ("Which animal is called the king of the animals?",
+     ["lion", "the lion"]),
+    ("What is the smallest planet in the Solar System?", ["mercury"]),
+    ("In which city does the Eiffel Tower stand?", ["paris"]),
+    ("How many years are there in a century?", ["100", "one hundred"]),
+    ("What is the name of the river that flows through Bratislava?",
+     ["danube", "the danube", "dunaj"]),
+    ("Which Rockstar game is set in Los Santos?",
+     ["gta v", "gta 5", "grand theft auto v", "grand theft auto 5"]),
+    ("What is the name of the main character in the God of War series?",
+     ["kratos"]),
+    ("How many rounds does a standard championship boxing match have?",
+     ["12", "twelve"]),
+    ("Which sport is played with a puck on ice?",
+     ["ice hockey", "hockey"]),
+    ("What is the largest ocean on Earth?",
+     ["pacific", "pacific ocean", "the pacific"]),
+]
+
+
+def questions_for(language: str = "sk") -> list[tuple[str, list[str]]]:
+    """Banka otázok podľa jazyka bota (en = anglická, inak slovenská)."""
+    code = str(language or "sk").strip().lower().split("-")[0]
+    return QUESTIONS_EN if code == "en" else QUESTIONS
 
 
 def normalize(text: str) -> str:
