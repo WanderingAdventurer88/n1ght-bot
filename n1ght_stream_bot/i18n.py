@@ -1,5 +1,5 @@
 """Preklady (i18n): slovenčina, angličtina, čeština, nemčina,
-poľština a maďarčina.
+poľština, maďarčina, španielčina a francúzština.
 
 Kľúčom prekladu je slovenský zdrojový text (ako gettext msgid),
 prípadne šablóna s pomenovanými zástupnými znakmi, napr.
@@ -23,6 +23,8 @@ from functools import lru_cache
 # Nový jazyk: pridaj locales/<kód>.py, import nižšie, záznam
 # do LANGUAGES a do _DICTIONARIES.
 from .locales import cs as _cs
+from .locales import es as _es
+from .locales import fr as _fr
 from .locales import de as _de
 from .locales import en as _en
 from .locales import hu as _hu
@@ -36,6 +38,8 @@ LANGUAGES: dict[str, str] = {
     "de": "Deutsch",
     "pl": "Polski",
     "hu": "Magyar",
+    "es": "Español",
+    "fr": "Français",
 }
 
 DEFAULT_LANGUAGE = "sk"
@@ -46,6 +50,8 @@ _DICTIONARIES = {
     "de": _de.TRANSLATIONS,
     "pl": _pl.TRANSLATIONS,
     "hu": _hu.TRANSLATIONS,
+    "es": _es.TRANSLATIONS,
+    "fr": _fr.TRANSLATIONS,
 }
 
 

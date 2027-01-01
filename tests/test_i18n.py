@@ -18,7 +18,8 @@ class LanguageConfigTest(unittest.TestCase):
         self.assertEqual(i18n.ui_language(DEFAULT_CONFIG), "sk")
         self.assertEqual(i18n.bot_language(DEFAULT_CONFIG), "sk")
         self.assertEqual(i18n.ui_language({}), "sk")
-        self.assertEqual(i18n.normalize("fr"), "sk")
+        self.assertEqual(i18n.normalize("fr"), "fr")
+        self.assertEqual(i18n.normalize("xx"), "sk")
         self.assertEqual(i18n.normalize("en-US"), "en")
 
     def test_bot_language_same_or_separate(self):
@@ -169,6 +170,8 @@ class BundledDictionaryTest(unittest.TestCase):
         self.assertIn("from .locales import de", source)
         self.assertIn("from .locales import pl", source)
         self.assertIn("from .locales import hu", source)
+        self.assertIn("from .locales import es", source)
+        self.assertIn("from .locales import fr", source)
         self.assertGreater(len(i18n.translations("en")), 1000)
 
     def test_spec_bundles_locales(self):
@@ -255,8 +258,31 @@ class NewLanguagesTest(unittest.TestCase):
             self.assertIn(f'data-theme-option="{theme}"', index)
             self.assertIn(f'html[data-theme="{theme}"]', index)
             self.assertEqual(dashboard.normalize_theme(theme), theme)
-        self.assertEqual(len(dashboard.THEMES), 8)
+        self.assertEqual(len(dashboard.THEMES), 10)
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SpanishFrenchTest(unittest.TestCase):
+    def test_spanish_and_french(self):
+        from n1ght_stream_bot import quiz
+        from n1ght_stream_bot.locales.cs import TRANSLATIONS as CS
+        from n1ght_stream_bot.locales.es import TRANSLATIONS as ES
+        from n1ght_stream_bot.locales.fr import TRANSLATIONS as FR
+        for code, dictionary in (("es", ES), ("fr", FR)):
+            self.assertIn(code, i18n.LANGUAGES)
+            self.assertGreater(len(i18n.translations(code)), 1000)
+            self.assertEqual(list(dictionary), list(CS))
+            self.assertEqual(
+                [k for k, v in dictionary.items() if not v.strip()], [])
+            questions = quiz.questions_for(code)
+            self.assertEqual(len(questions), 40)
+            for question, answers in questions:
+                self.assertTrue(question.strip())
+                self.assertTrue(quiz.is_correct(answers[0], answers))
+        self.assertEqual(i18n.normalize("es-ES"), "es")
+        self.assertEqual(i18n.normalize("fr_FR"), "fr")
+        self.assertEqual(i18n.t("Nastavenia", "es"), "Ajustes")
+        self.assertEqual(i18n.t("Nastavenia", "fr"), "Réglages")

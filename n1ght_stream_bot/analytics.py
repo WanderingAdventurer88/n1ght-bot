@@ -80,7 +80,7 @@ class AnalyticsStore:
     def record(self, event_type: str, platform: str = "",
                user: str = "", command: str = "",
                value: int | float | None = None, count: int = 1,
-               timestamp=None) -> bool:
+               timestamp=None, title: str = "") -> bool:
         """Zapíše jednu udalosť. False = nezapísané (chyba súboru/vstupu)."""
         event_type = str(event_type or "").strip().lower()
         if not event_type:
@@ -97,6 +97,9 @@ class AnalyticsStore:
             command = _clean_command(command)
             if command:
                 event["command"] = command
+            title = str(title or "").strip()[:200]
+            if title:
+                event["title"] = title
             if value is not None:
                 event["value"] = int(value)
             count = int(count)
@@ -189,6 +192,11 @@ class AnalyticsStore:
         viewers_day: dict[tuple[date, str], dict] = {}
         followers_latest: dict[str, tuple[datetime, int]] = {}
         viewers_latest: dict[str, tuple[datetime, int]] = {}
+        # Follow/sub/raid/stream udalosti pre prehľadový sumár.
+        event_totals = {"follow": 0, "sub": 0, "raid": 0,
+                        "stream_start": 0, "stream_end": 0}
+        daily_events: dict[date, dict] = {}
+        recent_streams: list[dict] = []
 
         for ts, event in self._events():
             platform = str(event.get("platform") or "")
@@ -238,6 +246,20 @@ class AnalyticsStore:
                 if key not in followers_day \
                         or ts >= followers_day[key][0]:
                     followers_day[key] = (ts, int(value))
+            elif etype in event_totals:
+                event_totals[etype] += count
+                bucket_events = daily_events.setdefault(day, {
+                    "follows": 0, "subs": 0, "raids": 0, "streams": 0})
+                key = {"follow": "follows", "sub": "subs",
+                       "raid": "raids"}.get(etype)
+                if key:
+                    bucket_events[key] += count
+                if etype == "stream_start":
+                    bucket_events["streams"] += count
+                    recent_streams.append({
+                        "ts": ts.isoformat(timespec="seconds"),
+                        "platform": platform,
+                        "title": str(event.get("title") or "")[:200]})
             elif etype == "viewers_snapshot" \
                     and isinstance(value, (int, float)):
                 entry = viewers_day.setdefault(
@@ -282,6 +304,14 @@ class AnalyticsStore:
                  "viewers": entry["max"], "last": entry["last"]}
                 for (day, platform), entry
                 in sorted(viewers_day.items())],
+            "event_totals": event_totals,
+            "daily_events": [
+                {"date": (since + timedelta(days=offset)).isoformat(),
+                 **daily_events.get(since + timedelta(days=offset),
+                                    {"follows": 0, "subs": 0,
+                                     "raids": 0, "streams": 0})}
+                for offset in range(days)],
+            "recent_streams": recent_streams[-10:][::-1],
             "followers_latest": {p: v for p, (_, v)
                                  in followers_latest.items()},
             "viewers_latest": {p: v for p, (_, v)
@@ -327,11 +357,11 @@ def _store(base_dir: Path | str | None = None) -> AnalyticsStore:
 
 def record_event(event_type: str, platform: str = "", user: str = "",
                  command: str = "", value: int | float | None = None,
-                 count: int = 1, timestamp=None,
+                 count: int = 1, timestamp=None, title: str = "",
                  base_dir: Path | str | None = None) -> bool:
     return _store(base_dir).record(
         event_type, platform=platform, user=user, command=command,
-        value=value, count=count, timestamp=timestamp)
+        value=value, count=count, timestamp=timestamp, title=title)
 
 
 def record_chat_message(platform: str, user: str, timestamp=None,

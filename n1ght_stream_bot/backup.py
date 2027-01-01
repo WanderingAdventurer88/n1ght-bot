@@ -270,3 +270,138 @@ def import_backup(base_dir: Path | str | None, data) -> dict:
     report["ok"] = bool(report["imported"])
     report["complete"] = not report["rejected"]
     return report
+
+
+# -------------------------------------------------- automatická záloha
+AUTO_BACKUP_PREFIX = "n1ght-bot-auto-zaloha-"
+AUTO_BACKUP_INTERVAL_DAYS = 7
+DEFAULT_AUTO_KEEP = 8
+
+
+def auto_backup_settings(config: dict | None) -> dict:
+    raw = (config or {}).get("backup") or {}
+    if not isinstance(raw, dict):
+        raw = {}
+    try:
+        keep = int(raw.get("keep", DEFAULT_AUTO_KEEP))
+    except (TypeError, ValueError):
+        keep = DEFAULT_AUTO_KEEP
+    return {
+        "auto_weekly": raw.get("auto_weekly", True) is not False,
+        "keep": max(1, min(52, keep)),
+        "last_auto_backup": str(raw.get("last_auto_backup") or ""),
+    }
+
+
+def auto_backups_dir(base_dir: Path | str | None = None) -> Path:
+    base = Path(base_dir) if base_dir is not None else ROOT
+    return base / "backups"
+
+
+def list_auto_backups(base_dir: Path | str | None = None) -> list[Path]:
+    """Automatické zálohy od najnovšej (len vlastné súbory appky)."""
+    folder = auto_backups_dir(base_dir)
+    if not folder.is_dir():
+        return []
+    files = [p for p in folder.glob(AUTO_BACKUP_PREFIX + "*.json")
+             if p.is_file()]
+    return sorted(files, key=lambda p: p.name, reverse=True)
+
+
+def _parse_moment(value) -> datetime | None:
+    if isinstance(value, datetime):
+        return value
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+
+
+def last_auto_backup_at(config: dict | None = None,
+                        base_dir: Path | str | None = None
+                        ) -> datetime | None:
+    """Kedy bola posledná automatická záloha (config alebo súbor)."""
+    settings = auto_backup_settings(config)
+    moment = _parse_moment(settings["last_auto_backup"])
+    if moment is not None:
+        return moment
+    files = list_auto_backups(base_dir)
+    if not files:
+        return None
+    # Názov: n1ght-bot-auto-zaloha-20270101-120000.json
+    stamp = files[0].stem[len(AUTO_BACKUP_PREFIX):]
+    try:
+        return datetime.strptime(stamp, "%Y%m%d-%H%M%S").astimezone()
+    except ValueError:
+        return datetime.fromtimestamp(
+            files[0].stat().st_mtime).astimezone()
+
+
+def auto_backup_due(config: dict | None = None,
+                    base_dir: Path | str | None = None,
+                    now: datetime | None = None) -> bool:
+    settings = auto_backup_settings(config)
+    if not settings["auto_weekly"]:
+        return False
+    now = now or datetime.now().astimezone()
+    last = last_auto_backup_at(config, base_dir)
+    if last is None:
+        return True
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=now.tzinfo)
+    return (now - last).days >= AUTO_BACKUP_INTERVAL_DAYS
+
+
+def run_auto_backup(base_dir: Path | str | None = None,
+                    config: dict | None = None,
+                    now: datetime | None = None,
+                    force: bool = False) -> dict:
+    """Vytvorí automatickú zálohu do priečinka backups + rotácia.
+
+    Rovnaký obsah ako ručná záloha (bez tokenov a .env). Rotácia
+    maže len staré automatické zálohy appky, ručné súbory v
+    priečinku necháva. Vráti report pre dashboard/log.
+    """
+    settings = auto_backup_settings(config)
+    now = now or datetime.now().astimezone()
+    if not force and not auto_backup_due(config, base_dir, now):
+        return {"ok": True, "created": False,
+                "reason": "ešte nie je čas (raz za týždeň)"
+                if settings["auto_weekly"] else "vypnuté",
+                "removed": []}
+    folder = auto_backups_dir(base_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    name = f"{AUTO_BACKUP_PREFIX}{now:%Y%m%d-%H%M%S}.json"
+    dest = folder / name
+    if dest.exists():  # dve zálohy v tej istej sekunde
+        name = f"{AUTO_BACKUP_PREFIX}{now:%Y%m%d-%H%M%S}-2.json"
+        dest = folder / name
+    tmp = folder / (name + ".tmp")
+    tmp.write_bytes(export_backup_bytes(base_dir))
+    tmp.replace(dest)
+    removed = []
+    for old in list_auto_backups(base_dir)[settings["keep"]:]:
+        try:
+            old.unlink()
+            removed.append(old.name)
+        except OSError:
+            pass
+    return {"ok": True, "created": True, "file": name,
+            "path": str(dest), "removed": removed,
+            "created_at": now.isoformat(timespec="seconds"),
+            "keep": settings["keep"]}
+
+
+def auto_backup_status(config: dict | None = None,
+                       base_dir: Path | str | None = None) -> dict:
+    settings = auto_backup_settings(config)
+    last = last_auto_backup_at(config, base_dir)
+    files = list_auto_backups(base_dir)
+    return {
+        **settings,
+        "last_auto_backup": (last.isoformat(timespec="seconds")
+                             if last else ""),
+        "backups": [p.name for p in files],
+        "count": len(files),
+        "folder": "backups",
+    }

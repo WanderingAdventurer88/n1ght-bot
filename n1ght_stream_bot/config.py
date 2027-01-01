@@ -42,6 +42,12 @@ DEFAULT_CONFIG: dict = {
     "app": {"seen_patch_notes_version": "",
             "language": "sk", "bot_language": "same",
             "theme": "moderny", "accent_color": "", "layout": "sidebar",
+            # Vlastné pozadie: none | gradient (dve farby) | image
+            # (lokálny súbor z priečinka backgrounds alebo https URL
+            # bez tokenu). Validuje appearance.normalize_background.
+            "background": {"type": "none", "image_url": "",
+                           "image_file": "", "color1": "#0a0a0c",
+                           "color2": "#e11d48", "angle": 135},
             "update_notifications": True,
             "minimize_to_tray": True},
     "platforms": {
@@ -98,6 +104,15 @@ DEFAULT_CONFIG: dict = {
         "enabled": True, "platforms": ["kick", "twitch", "youtube"],
         "max_queue": 20, "max_per_user": 3, "cooldown_seconds": 10,
     },
+    # Notifikácie do Windows pri follow/sub/raide (toast; mimo
+    # Windowsu len log). Nastavuje sa v kategórii 🔔 Notifikácie.
+    "desktop_notifications": {
+        "enabled": True, "follow": True, "sub": True, "raid": True,
+    },
+    # Automatická záloha nastavení raz za týždeň do priečinka
+    # backups (bez tokenov, ako ručná záloha), staré sa rotujú.
+    "backup": {"auto_weekly": True, "keep": 8,
+               "last_auto_backup": ""},
     "notifications": {
         "kick_follow": "Ďakujeme za follow, @{user}! Vitaj v N1GHT 🎮",
         "kick_sub": "Ďakujeme za sub, @{user}! 🔥",
@@ -207,6 +222,21 @@ DEFAULT_CONFIG: dict = {
         "announce_offsets_minutes": [60, 15],
         "chat_enabled": True, "discord_enabled": True,
         "message": "🔴 O {minutes} min začína stream: {title}!",
+    },
+    # YouTube modul (kategória ▶️ YouTube): komentáre pod videami,
+    # moderovanie/spam, upozornenia na nové komentáre a videá.
+    # Predvolene vypnutý, automatické moderovanie tiež – zapína
+    # si ho používateľ po pripojení Google účtu majiteľa kanála.
+    "youtube_module": {
+        "enabled": False,
+        "check_interval_minutes": 15,
+        "notify_new_comments": True,
+        "notify_new_videos": True,
+        "auto_moderation": False,
+        "auto_action": "heldForReview",  # heldForReview | rejected
+        "banned_words": [],
+        "block_links": False,
+        "max_videos": 10,
     },
     "loyalty": {
         "enabled": True, "platforms": ["kick", "twitch", "youtube"],

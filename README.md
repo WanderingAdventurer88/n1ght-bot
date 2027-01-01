@@ -242,8 +242,11 @@ Bez ngrok domény sa použije lokálna adresa
    (sekcia Platformy) musí byť **kick zaškrtnutý** a klikni
    **Uložiť nastavenia** (pripojenie
    aj registrácia webhookov ho zapnú automaticky). V kategórii Prehľad
-   (Stav platforiem) musí svietiť `kick: zapnutý · pripravený` – ak svieti
-   `vypnutý`, bot príkazy ignoruje, aj keď webhooky chodia. Príchod
+   (Stav platforiem) musí byť Kick **pripojený** a **zapnutý** – ak je
+   vypnutý, bot príkazy ignoruje, aj keď webhooky chodia. Stav
+   Kick/Twitch/YouTube/Discord/tunel je prehľadne v Prehľade aj
+   v Pripojení platforiem vrátane toho, čo treba spraviť, a tlačidiel
+   na pripojenie a diagnostiku. Príchod
    webhookov a dôvod prípadného ignorovania vidíš v kategórii **📋 Logy**.
    Podpis webhookov aplikácia overuje (RSA SHA-256 verejným kľúčom Kicku).
    Bez tunela bot na Kicku vie len odosielať, nie čítať chat.
@@ -285,6 +288,27 @@ Bez ngrok domény sa použije lokálna adresa
    liveChatId si aplikácia nájde sama, keď začneš vysielať.
 3. Kvóta: denný limit 10 000 jednotiek ≈ 5,5 h live denne pri
    pollingu každých ~10 s; aplikácia rešpektuje interval od API.
+
+### YouTube modul (komentáre a videá, voliteľné)
+V kategórii **▶️ YouTube** sa dá zapnúť modul, ktorý cez YouTube Data
+API v3 kontroluje nové komentáre pod videami kanála (vrátane
+podržaných a pravdepodobného spamu), vie ich schváliť, podržať na
+kontrolu alebo skryť (aj s blokovaním autora), upozorní na nové
+komentáre a nové videá a voliteľne moderuje spam automaticky podľa
+zakázaných slov/odkazov. Zmazať cez API ide len vlastný komentár,
+cudzí sa skrýva. Predvolene je modul aj automatické moderovanie
+vypnuté. Potrebuje to isté Google pripojenie ako live chat, ale
+účet **majiteľa kanála** – presný postup je priamo v kategórii
+YouTube. Kvóta sa zdieľa s live chatom (10 000 jednotiek denne,
+kontrola typicky ~6, moderovanie 50).
+
+**Strike/copyright:** Data API majiteľovi kanála neposkytuje zoznam
+strike-ov, Content ID nárokov, dôvodov ani lehôt na odvolanie
+(auditDetails vyžaduje špeciálne partnerské oprávnenie len počas
+auditu), preto ich appka nevie zobraziť ani na ne upozorniť. Ukáže
+len stav dlhých videí (longUploadsStatus) ako nepriamy signál a pri
+zamietnutom videu dôvod zamietnutia podľa API (napr. copyright).
+Skutočný stav je len v YouTube Studio.
 
 ### Discord notifikácie (voliteľné)
 V Discorde vytvor webhook (Nastavenia kanála → Integrácie → Webhooky),
@@ -514,6 +538,22 @@ python -m unittest discover -s tests
   buildom rovnakej špecifikácie (`n1ght-bot.spec`) na Linuxe.
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
+
+## Patch notes 1.4.0
+
+Len nové a zmenené v tejto verzii:
+
+### ✨ Pridané
+
+- Plnohodnotný Prehľad: sumár streamov a štatistiky s kartami a grafmi followerov, správ, príkazov, bodov a giveaway. Čo je nové nájdeš teraz v Nastaveniach.
+- Stav platforiem poriadne: Kick, Twitch, YouTube, Discord a tunel so stavom, čo treba spraviť a tlačidlami na pripojenie a diagnostiku.
+- YouTube modul: kontrola nových komentárov a videí, moderovanie spamu a upozornenia. Strike a copyright nároky YouTube API neposkytuje, detail je v YouTube Studio.
+- Chat Kick a Twitch v jednom okne v appke, s označením platformy a filtrom.
+- Kompaktné rozloženie pre malý monitor, vlastné pozadie aplikácie a dve nové témy Fialová a Červená N1GHT.
+- Klávesové skratky na rýchle akcie a notifikácie do Windows pri followe, sube a raide.
+- Automatická záloha nastavení každý týždeň do priečinka backups, bez tokenov a hesiel.
+- Testovací stream režim: follow, sub, raid, chat, giveaway, anketa aj zvuk bez živého streamu, nič sa neposiela do reálneho chatu.
+- Dva nové jazyky: španielčina a francúzština pre dashboard aj správy bota do chatu, vrátane kvízu.
 
 ## Patch notes 1.3.0
 

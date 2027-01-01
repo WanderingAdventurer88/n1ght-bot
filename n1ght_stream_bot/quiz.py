@@ -1,4 +1,4 @@
-"""Kvízové otázky pre !kviz (sk/en/cs/de/pl/hu, hry + všeobecný prehľad).
+"""Kvízové otázky pre !kviz (sk/en/cs/de/pl/hu/es/fr, hry + všeobecný prehľad).
 
 Každá otázka: (otázka, [prijateľné odpovede]). Odpovede sa porovnávajú
 bez diakritiky, veľkých písmen a interpunkcie, takže stačí napísať
@@ -8,6 +8,9 @@ from __future__ import annotations
 
 import re
 import unicodedata
+
+from .quiz_es import QUESTIONS_ES
+from .quiz_fr import QUESTIONS_FR
 
 QUESTIONS: list[tuple[str, list[str]]] = [
     ("Koľko hráčov má futbalový tím na ihrisku?", ["11", "jedenast"]),
@@ -364,11 +367,12 @@ QUESTIONS_HU: list[tuple[str, list[str]]] = [
 
 
 def questions_for(language: str = "sk") -> list[tuple[str, list[str]]]:
-    """Banka otázok podľa jazyka bota (sk/en/cs/de/pl/hu)."""
+    """Banka otázok podľa jazyka bota (sk/en/cs/de/pl/hu/es/fr)."""
     code = str(language or "sk").strip().lower().split("-")[0]
     return {"en": QUESTIONS_EN, "cs": QUESTIONS_CS,
             "de": QUESTIONS_DE, "pl": QUESTIONS_PL,
-            "hu": QUESTIONS_HU}.get(code, QUESTIONS)
+            "hu": QUESTIONS_HU, "es": QUESTIONS_ES,
+            "fr": QUESTIONS_FR}.get(code, QUESTIONS)
 
 
 def normalize(text: str) -> str:

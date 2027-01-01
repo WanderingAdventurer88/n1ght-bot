@@ -20,6 +20,23 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.4.0",
+        "added": [
+            "Plnohodnotný Prehľad: sumár streamov a štatistiky s kartami a grafmi followerov, správ, príkazov, bodov a giveaway. Čo je nové nájdeš teraz v Nastaveniach.",
+            "Stav platforiem poriadne: Kick, Twitch, YouTube, Discord a tunel so stavom, čo treba spraviť a tlačidlami na pripojenie a diagnostiku.",
+            "YouTube modul: kontrola nových komentárov a videí, moderovanie spamu a upozornenia. Strike a copyright nároky YouTube API neposkytuje, detail je v YouTube Studio.",
+            "Chat Kick a Twitch v jednom okne v appke, s označením platformy a filtrom.",
+            "Kompaktné rozloženie pre malý monitor, vlastné pozadie aplikácie a dve nové témy Fialová a Červená N1GHT.",
+            "Klávesové skratky na rýchle akcie a notifikácie do Windows pri followe, sube a raide.",
+            "Automatická záloha nastavení každý týždeň do priečinka backups, bez tokenov a hesiel.",
+            "Testovací stream režim: follow, sub, raid, chat, giveaway, anketa aj zvuk bez živého streamu, nič sa neposiela do reálneho chatu.",
+            "Dva nové jazyky: španielčina a francúzština pre dashboard aj správy bota do chatu, vrátane kvízu.",
+        ],
+        "fixed": [],
+        "changed": [],
+        "removed": [],
+    },
+    {
         "version": "1.3.0",
         "added": [
             "Diagnostika pripojenia v Pripojení platforiem: "

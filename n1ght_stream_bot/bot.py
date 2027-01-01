@@ -7,7 +7,9 @@ import threading
 import time
 from collections import deque
 
-from . import analytics, scheduler
+from . import analytics, backup, scheduler
+from .chat_feed import ChatFeed
+from .desktop_notifications import DesktopNotifier
 from .adapters import KickAdapter, TwitchAdapter, YouTubeAdapter
 from .clips import ClipService
 from .discord_module import DiscordModule
@@ -21,6 +23,7 @@ from .i18n import bot_language, t, translate_message
 from .oauth import TunnelManager, token_watcher
 from .outro import OutroManager
 from .widgets import WidgetManager
+from .youtube_module import YouTubeModule
 
 log = logging.getLogger("n1ght-stream-bot")
 
@@ -46,6 +49,10 @@ class N1ghtStreamBot:
                                       on_log=self.log),
         }
         self.interactive = InteractiveEngine(self.config)
+        # Prehľad chatu Kick+Twitch (len čítanie) a Windows
+        # notifikácie pri follow/sub/raide.
+        self.chat_feed = ChatFeed()
+        self.desktop_notifications = DesktopNotifier(on_log=self.log)
         self.outro = OutroManager()
         self.clips = ClipService(
             config_provider=lambda: self.config)
@@ -53,10 +60,16 @@ class N1ghtStreamBot:
         # Ladislavov vlastný Discord bot beží inde, tohto sa netýka.
         self.discord = DiscordModule(lambda: self.config,
                                      on_log=self.log)
+        # YouTube modul: komentáre/moderovanie/nové videá cez
+        # Data API v3 (rovnaké Google pripojenie ako live chat).
+        self.youtube_module = YouTubeModule(
+            config_provider=lambda: self.config, on_log=self.log,
+            notify=self._youtube_notify)
         self.follower_goal = FollowerGoal(lambda: self.config)
         self._rebuild_engines()
         self._threads: list[threading.Thread] = []
         self._analytics_ticks = 0
+        self._backup_ticks = 0
         self._stop = threading.Event()
         self.tunnel = TunnelManager()
         # V server režime widgety nebežia (Spotify patrí na PC pri OBS).
@@ -136,6 +149,10 @@ class N1ghtStreamBot:
         return reply
 
     def handle_message(self, msg: ChatMessage) -> None:
+        # Prehľad chatu v dashboarde (Kick + Twitch, len čítanie).
+        feed = getattr(self, "chat_feed", None)
+        if feed is not None:
+            feed.add(msg.platform, msg.user, msg.text)
         if not self.platform_enabled(msg.platform):
             # Nesmie to byť tiché: inak sa vypnutá platforma nedá odlíšiť
             # od toho, že webhook vôbec neprišiel. Loguj len príkazy,
@@ -245,6 +262,27 @@ class N1ghtStreamBot:
         if outro is None:
             outro = self.outro = OutroManager()
         outro.record(platform, event_type, payload)
+        # Windows notifikácia + analytika (follow/sub/raid).
+        # Duplicitná udalosť sa nepočíta dvakrát.
+        notifier = getattr(self, "desktop_notifications", None)
+        if notifier is None:
+            notifier = self.desktop_notifications = DesktopNotifier(
+                on_log=self.log)
+        try:
+            event_info = notifier.handle_event(
+                platform, event_type, payload, self.config)
+        except Exception as exc:
+            self.log(f"[notifikácia] spracovanie udalosti zlyhalo: {exc}")
+            event_info = {"kind": None, "duplicate": False}
+        if event_info.get("kind") and not event_info.get("duplicate") \
+                and (self.config.get("analytics") or {}).get(
+                    "enabled", True):
+            try:
+                analytics.record_event(
+                    event_info["kind"], platform=platform,
+                    user=event_info.get("user", ""))
+            except Exception:
+                pass  # analytika nesmie zhodiť udalosti
         notes = self.config.get("notifications", {})
         # Raid: poďakovanie + shoutout s odkazom na kanál raidera
         # priamo do chatu platformy, odkiaľ raid prišiel (Twitch
@@ -307,6 +345,16 @@ class N1ghtStreamBot:
             self.adapters[platform].send(text)
         if notes.get("discord_webhook_enabled"):
             self._discord_notify(f"🔴 **{platform}** – {text}")
+
+    def _youtube_notify(self, title: str, body: str) -> None:
+        """Windows notifikácia z YouTube modulu (ak sú zapnuté)."""
+        self.log(f"[youtube-modul] {title}: {body}")
+        settings = self.config.get("desktop_notifications") or {}
+        if settings.get("enabled", True) is False:
+            return
+        notifier = getattr(self, "desktop_notifications", None)
+        if notifier is not None:
+            notifier.notify_async("youtube", title, body)
 
     def _discord_notify(self, text: str) -> None:
         url = env("DISCORD_WEBHOOK_URL")
@@ -390,6 +438,10 @@ class N1ghtStreamBot:
         # Discord modul: bez tokenu/zapnutia len čaká, nič neposiela.
         threading.Thread(target=self.discord.run_forever,
                          name="discord-module", daemon=True).start()
+        # YouTube modul: bez zapnutia/tokenu len čaká, nič nevolá.
+        threading.Thread(target=self.youtube_module.run_forever,
+                         args=(self._stop,), name="youtube-module",
+                         daemon=True).start()
         threading.Thread(target=token_watcher, args=(self._stop,),
                          name="token-refresh", daemon=True).start()
         # Widgety (Spotify) so zapnutým autostartom štartujú s botom
@@ -476,10 +528,36 @@ class N1ghtStreamBot:
                     self.adapters[platform].send(message)
                     self.log(f"[{platform}] {message}")
             self._poll_scheduler()
+            self._backup_ticks += 1
+            if self._backup_ticks % 360 == 1:
+                self._maybe_auto_backup()
             self._analytics_ticks += 1
             if self._analytics_ticks % 360 == 1:
                 self._analytics_snapshot()
             self._stop.wait(10)
+
+    def _maybe_auto_backup(self) -> None:
+        """Týždenná automatická záloha do priečinka backups."""
+        try:
+            if not backup.auto_backup_due(self.config):
+                return
+            report = backup.run_auto_backup(config=self.config)
+        except Exception as exc:
+            self.log(f"Automatická záloha zlyhala: {exc}")
+            return
+        if report.get("created"):
+            settings = self.config.setdefault("backup", {})
+            if isinstance(settings, dict):
+                settings["last_auto_backup"] = report["created_at"]
+            try:
+                save_config(self.config)
+            except OSError:
+                pass
+            removed = report.get("removed") or []
+            self.log(
+                f"Automatická záloha uložená: backups/{report['file']}"
+                + (f" (rotácia zmazala {len(removed)} starých)"
+                   if removed else ""))
 
     def _analytics_snapshot(self) -> None:
         """Hodinový snapshot followerov pre analytiku (ak je známy)."""
@@ -535,6 +613,7 @@ class N1ghtStreamBot:
             },
             "interactive": self.interactive.status(),
             "discord": self.discord.status(),
+            "youtube_module": self.youtube_module.status(),
             "follower_goal": self.follower_goal.state(),
             "outro": self.outro.status(),
             "widgets": self.widgets.status(),

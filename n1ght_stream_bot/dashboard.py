@@ -19,11 +19,12 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import (__version__, auth, desktop, i18n, importer, oauth,
-               patch_notes, qr, secrets_store, updater)
+from . import (__version__, appearance, auth, desktop, i18n,
+               importer, oauth, patch_notes, platform_status, qr,
+               secrets_store, updater)
 from .bot import N1ghtStreamBot
-from .config import (CONFIG_PATH, app_dir, load_config, resource_dir,
-                     save_config, server_mode)
+from .config import (CONFIG_PATH, app_dir, env, load_config,
+                     resource_dir, save_config, server_mode)
 
 log = logging.getLogger("n1ght-stream-bot")
 STATIC = resource_dir() / "static"
@@ -36,7 +37,8 @@ _TRANSLATE_KEYS = {"message", "error", "label", "description",
 _NO_TRANSLATE_PATHS = {"/api/config", "/api/status", "/api/outro/state",
                        "/api/giveaway/battle-state",
                        "/api/sound-alerts/state",
-                       "/api/socials/config"}
+                       "/api/socials/config", "/api/overview",
+                       "/api/chat-feed", "/api/youtube-module"}
 
 
 def _translate_payload(data, language: str):
@@ -53,24 +55,13 @@ def _translate_payload(data, language: str):
     return data
 
 
-THEMES = ("moderny", "neon", "minimal", "kokpit",
-          "ocean", "les", "zapad", "retro")
-
-
-def normalize_theme(value) -> str:
-    theme = str(value or "").strip().lower()
-    return theme if theme in THEMES else "moderny"
-
-
-# Rozloženie dashboardu je nezávislé od témy/farieb: používateľ
-# si vyberie vzhľad (sidebar/kokpit/minimal/gaming) a k nemu
-# ľubovoľnú tému vrátane svetlých.
-LAYOUTS = ("sidebar", "kokpit", "minimal", "gaming")
-
-
-def normalize_layout(value) -> str:
-    layout = str(value or "").strip().lower()
-    return layout if layout in LAYOUTS else "sidebar"
+# Témy a rozloženia definuje appearance.py (10 tém vrátane
+# fialovej a červenej N1GHT, 5 rozložení vrátane kompaktného).
+# Rozloženie je nezávislé od témy/farieb.
+THEMES = appearance.THEMES
+LAYOUTS = appearance.LAYOUTS
+normalize_theme = appearance.normalize_theme
+normalize_layout = appearance.normalize_layout
 
 
 def _inject_i18n(html: bytes, config: dict | None = None) -> bytes:
@@ -88,10 +79,15 @@ def _inject_i18n(html: bytes, config: dict | None = None) -> bytes:
     if re.fullmatch(r"#[0-9a-fA-F]{6}", accent):
         accent_style = (f"<style>:root{{--red:{accent};"
                         f"--accent2:{accent}}}</style>")
+    background = appearance.background_from_config(cfg)
+    bg_css = appearance.background_css(background)
+    bg_style = f"<style>{bg_css}</style>" if bg_css else ""
     script = (f"<script>window.__N1GHT_I18N__={payload};"
               f"window.__N1GHT_THEME__={json.dumps(theme)};"
-              f"window.__N1GHT_LAYOUT__={json.dumps(layout)};</script>"
-              f"{accent_style}").encode()
+              f"window.__N1GHT_LAYOUT__={json.dumps(layout)};"
+              f"window.__N1GHT_BACKGROUND__="
+              f"{json.dumps(background)};</script>"
+              f"{accent_style}{bg_style}").encode()
     html = html.replace(b'<html lang="sk">',
                         f'<html lang="sk" data-theme="{theme}" '
                         f'data-layout="{layout}">'.encode(), 1)
@@ -339,6 +335,25 @@ def _has_existing_data() -> bool:
 def _patch_notes_state() -> dict:
     return patch_notes.state(load_config(),
                              has_existing_data=_has_existing_data())
+
+
+def _platform_status(bot, status: dict) -> list[dict]:
+    """Riadky stavu Kick/Twitch/YouTube/Discord/tunel pre GUI."""
+    platforms = status.get("platforms") or {}
+    return platform_status.build_platform_status(
+        config=load_config(),
+        adapter_statuses={name: (platforms.get(name) or {}).get(
+            "adapter", "") for name in ("kick", "twitch", "youtube")},
+        tokens={
+            "kick": bool(env("KICK_ACCESS_TOKEN")),
+            "twitch": bool(env("TWITCH_ACCESS_TOKEN")),
+            "youtube": bool(env("YOUTUBE_ACCESS_TOKEN")),
+            "discord": bool(env("DISCORD_BOT_TOKEN")),
+        },
+        discord_status=status.get("discord") or {},
+        tunnel_status=status.get("tunnel") or {},
+        ngrok_configured=bool(env("NGROK_STATIC_DOMAIN")
+                              and env("NGROK_AUTHTOKEN")))
 
 
 def make_handler(bot: N1ghtStreamBot):
@@ -594,9 +609,17 @@ def make_handler(bot: N1ghtStreamBot):
                 status["version"] = __version__
                 status["mobile_url"] = mobile_url(bot)
                 status["password_set"] = auth.password_is_set()
+                status["platform_status"] = _platform_status(
+                    bot, status)
+                status["platform_summary"] = platform_status.summary(
+                    status["platform_status"])
                 self._json(200, status)
             elif path == "/api/setup":
                 self._json(200, _setup_status(bot))
+            elif path == "/api/youtube-module":
+                module = getattr(bot, "youtube_module", None)
+                self._json(200, {"ok": True, "youtube_module":
+                                 module.status() if module else {}})
             elif path == "/api/patch-notes":
                 self._json(200, _patch_notes_state())
             elif path == "/api/update":
@@ -632,6 +655,16 @@ def make_handler(bot: N1ghtStreamBot):
                      "detail": discord.get("message", ""),
                      "steps": discord.get("live_test_steps") or []},
                 ]
+                status_now = bot.status()
+                status_now["tunnel"] = bot.tunnel.status()
+                for row in _platform_status(bot, status_now):
+                    if row["id"] in ("kick", "youtube"):
+                        checks.append({
+                            "name": row["label"],
+                            "ok": row["state"] == "connected",
+                            "detail": row["detail"],
+                            "steps": ([row["action_text"]]
+                                      if row["action_text"] else [])})
                 failed = [name for name, state in refresh.items()
                           if isinstance(state, dict)
                           and state.get("failed")]
@@ -660,6 +693,45 @@ def make_handler(bot: N1ghtStreamBot):
                 from . import scheduler
                 self._json(200, {"streams":
                                  scheduler.list_streams()})
+            elif path == "/api/overview":
+                from . import overview
+                try:
+                    days = int((parse_qs(parsed.query).get("days")
+                                or ["30"])[0])
+                except ValueError:
+                    days = 30
+                self._json(200, overview.build_overview(
+                    bot, days=max(1, min(365, days))))
+            elif path == "/api/chat-feed":
+                query = parse_qs(parsed.query)
+                try:
+                    after = int((query.get("after") or ["0"])[0])
+                except ValueError:
+                    after = 0
+                feed = getattr(bot, "chat_feed", None)
+                if feed is None:
+                    self._json(200, {"messages": [], "last_id": 0,
+                                     "count": 0})
+                else:
+                    self._json(200, feed.messages(
+                        after_id=after,
+                        platform=(query.get("platform") or [""])[0]))
+            elif path == "/api/backup/status":
+                from . import backup
+                self._json(200, backup.auto_backup_status(
+                    load_config()))
+            elif path.startswith("/api/background/file/"):
+                # Lokálny obrázok pozadia – len prihlásenému/lokálne,
+                # názov sa hľadá v priečinku backgrounds (nie cesta).
+                name = unquote(path.rsplit("/", 1)[-1])
+                found = appearance.background_file_path(name)
+                if found is None:
+                    self._json(404, {"error": "Obrázok pozadia sa "
+                                              "nenašiel."})
+                else:
+                    file_path, content_type = found
+                    self._send(200, file_path.read_bytes(),
+                               content_type)
             elif path == "/api/backup/export":
                 if not self._is_local() and not server_mode():
                     self._json(403, {"error": "Záloha sa dá stiahnuť "
@@ -733,7 +805,14 @@ def make_handler(bot: N1ghtStreamBot):
                          "/api/kick/start-tunnel", "/api/widgets/settings",
                          "/api/test-command", "/api/update/apply",
                          "/api/discord/test", "/api/discord/refresh",
-                         "/api/app/autostart", "/api/app/settings", "/api/import-settings")
+                         "/api/app/autostart", "/api/app/settings", "/api/import-settings",
+                         "/api/background/upload",
+                         "/api/notifications/test", "/api/test-stream",
+                         "/api/backup/run-now",
+                         "/api/youtube-module/settings",
+                         "/api/youtube-module/check",
+                         "/api/youtube-module/moderate",
+                         "/api/youtube-module/delete")
                 # V server režime je dashboard vzdialený zámerne a
                 # Setup sa robí cez web – obmedzenie platí pre desktop.
                 and not server_mode())
@@ -810,9 +889,13 @@ def make_handler(bot: N1ghtStreamBot):
                 stored_app = stored.get("app") or {}
                 data_app = data.setdefault("app", {})
                 if isinstance(data_app, dict):
-                    for key in ("language", "bot_language", "theme", "accent_color", "layout"):
+                    for key in ("language", "bot_language", "theme", "accent_color", "layout", "background"):
                         if key not in data_app and key in stored_app:
                             data_app[key] = stored_app[key]
+                for section in ("desktop_notifications", "backup",
+                                "youtube_module"):
+                    if section not in data and section in stored:
+                        data[section] = stored[section]
                 stored_seen = patch_notes.seen_version(stored)
                 if stored_seen and patch_notes.version_key(
                         patch_notes.seen_version(data)) < \
@@ -1214,6 +1297,170 @@ def make_handler(bot: N1ghtStreamBot):
                               "message": "Neznámy demo test."}
                 bot.log(result.get("message", "Demo test."))
                 self._json(200 if result.get("ok") else 400, result)
+            elif path == "/api/background":
+                background = appearance.normalize_background(data)
+                if str(data.get("type") or "").lower() == "image" \
+                        and background["type"] != "image":
+                    self._json(400, {"ok": False, "message":
+                                     "Obrázok pozadia musí byť "
+                                     "https URL bez tokenu (bez "
+                                     "otázníka v adrese) alebo "
+                                     "nahraný lokálny súbor."})
+                    return
+                cfg = load_config()
+                app = cfg.setdefault("app", {})
+                if not isinstance(app, dict):
+                    app = {}
+                    cfg["app"] = app
+                app["background"] = background
+                save_config(cfg)
+                bot.reload_config()
+                self._json(200, {"ok": True, "background": background,
+                                 "message": "Pozadie aplikácie "
+                                            "uložené."})
+            elif path == "/api/background/upload":
+                ok, message, name = appearance.save_background_image(
+                    str(data.get("data_base64") or ""),
+                    str(data.get("filename") or ""))
+                if not ok:
+                    self._json(400, {"ok": False, "message": message})
+                    return
+                cfg = load_config()
+                app = cfg.setdefault("app", {})
+                if not isinstance(app, dict):
+                    app = {}
+                    cfg["app"] = app
+                background = appearance.normalize_background(
+                    {**(app.get("background") or {}), "type": "image",
+                     "image_file": name, "image_url": ""})
+                app["background"] = background
+                save_config(cfg)
+                bot.reload_config()
+                self._json(200, {"ok": True, "background": background,
+                                 "message": message})
+            elif path == "/api/chat-feed/clear":
+                feed = getattr(bot, "chat_feed", None)
+                count = feed.clear() if feed is not None else 0
+                self._json(200, {"ok": True, "cleared": count,
+                                 "message": "Prehľad chatu vymazaný."})
+            elif path == "/api/notifications/settings":
+                cfg = load_config()
+                current = cfg.get("desktop_notifications") or {}
+                if not isinstance(current, dict):
+                    current = {}
+                for key in ("enabled", "follow", "sub", "raid"):
+                    if key in data:
+                        current[key] = bool(data.get(key))
+                cfg["desktop_notifications"] = current
+                save_config(cfg)
+                bot.reload_config()
+                self._json(200, {"ok": True,
+                                 "desktop_notifications": current,
+                                 "message": "Nastavenie notifikácií "
+                                            "uložené."})
+            elif path == "/api/notifications/test":
+                from .desktop_notifications import DesktopNotifier
+                notifier = getattr(bot, "desktop_notifications", None)
+                if notifier is None:
+                    notifier = DesktopNotifier(on_log=bot.log)
+                result = notifier.test(load_config())
+                bot.log(result.get("message", "Test notifikácie."))
+                self._json(200, {"ok": bool(result.get("ok")),
+                                 **result})
+            elif path == "/api/backup/auto":
+                from . import backup
+                cfg = load_config()
+                current = cfg.get("backup") or {}
+                if not isinstance(current, dict):
+                    current = {}
+                if "auto_weekly" in data:
+                    current["auto_weekly"] = bool(
+                        data.get("auto_weekly"))
+                if "keep" in data:
+                    current["keep"] = backup.auto_backup_settings(
+                        {"backup": {"keep": data.get("keep")}})["keep"]
+                cfg["backup"] = current
+                save_config(cfg)
+                bot.reload_config()
+                self._json(200, {"ok": True,
+                                 **backup.auto_backup_status(cfg),
+                                 "message": "Nastavenie automatickej "
+                                            "zálohy uložené."})
+            elif path == "/api/backup/run-now":
+                from . import backup
+                cfg = load_config()
+                try:
+                    report = backup.run_auto_backup(
+                        config=cfg, force=True)
+                except OSError as exc:
+                    self._json(400, {"ok": False,
+                                     "message": "Zálohu sa "
+                                                "nepodarilo uložiť: "
+                                                + str(exc)})
+                    return
+                if report.get("created"):
+                    settings = cfg.setdefault("backup", {})
+                    if isinstance(settings, dict):
+                        settings["last_auto_backup"] = \
+                            report["created_at"]
+                    save_config(cfg)
+                    bot.reload_config()
+                message = ("Záloha uložená do priečinka backups: "
+                           + str(report.get("file", "")))
+                bot.log(message)
+                self._json(200, {"ok": True, "report": report,
+                                 **backup.auto_backup_status(cfg),
+                                 "message": message})
+            elif path == "/api/test-stream":
+                from . import test_stream
+                result = test_stream.simulate(
+                    str(data.get("kind") or ""), bot=bot,
+                    config=load_config())
+                bot.log(result.get("message", "Testovací režim."))
+                self._json(200 if result.get("ok") else 400, result)
+            elif path == "/api/youtube-module/settings":
+                from .youtube_module import settings_from_config
+                cfg = load_config()
+                current = cfg.get("youtube_module") or {}
+                if not isinstance(current, dict):
+                    current = {}
+                for key in ("enabled", "notify_new_comments",
+                            "notify_new_videos", "auto_moderation",
+                            "block_links"):
+                    if key in data:
+                        current[key] = bool(data.get(key))
+                for key in ("check_interval_minutes", "max_videos",
+                            "auto_action", "banned_words"):
+                    if key in data:
+                        current[key] = data.get(key)
+                cfg["youtube_module"] = settings_from_config(
+                    {"youtube_module": current})
+                save_config(cfg)
+                bot.reload_config()
+                message = "Nastavenie YouTube modulu uložené."
+                bot.log(message)
+                self._json(200, {"ok": True, "message": message,
+                                 "youtube_module":
+                                 bot.youtube_module.status()})
+            elif path == "/api/youtube-module/check":
+                result = bot.youtube_module.check_now(manual=True)
+                self._json(200 if result.get("ok") else 400, result)
+            elif path == "/api/youtube-module/moderate":
+                ok, message = bot.youtube_module.moderate(
+                    str(data.get("id") or ""),
+                    str(data.get("action") or ""),
+                    ban_author=bool(data.get("ban_author")))
+                self._json(200 if ok else 400,
+                           {"ok": ok, "message": message,
+                            "youtube_module":
+                            bot.youtube_module.status()})
+            elif path == "/api/youtube-module/delete":
+                ok, message = bot.youtube_module.delete_comment(
+                    str(data.get("id") or ""))
+                self._json(200 if ok else 400,
+                           {"ok": ok, "message": message,
+                            "youtube_module":
+                            bot.youtube_module.status()})
             elif path == "/api/test-command":
                 from .engine import ChatMessage
                 bot.handle_message(ChatMessage(
