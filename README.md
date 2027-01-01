@@ -508,6 +508,14 @@ python -m unittest discover -s tests
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
 
+## Patch notes 1.1.2
+
+Len nové a zmenené v tejto verzii:
+
+### 🛠️ Opravené
+
+- Štart appky na Windowse: okno appky teraz beží oddelene od bota, takže ak sa okno nepodarí otvoriť, dashboard sa otvorí v prehliadači a bot zostáva bežať.
+
 ## Patch notes 1.1.1
 
 Len nové a zmenené v tejto verzii:

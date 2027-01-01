@@ -20,6 +20,18 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.1.2",
+        "added": [],
+        "fixed": [
+            "Štart appky na Windowse: okno appky teraz beží "
+            "oddelene od bota, takže ak sa okno nepodarí "
+            "otvoriť, dashboard sa otvorí v prehliadači "
+            "a bot zostáva bežať.",
+        ],
+        "changed": [],
+        "removed": [],
+    },
+    {
         "version": "1.1.1",
         "added": [],
         "fixed": [

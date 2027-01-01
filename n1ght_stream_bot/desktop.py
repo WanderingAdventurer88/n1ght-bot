@@ -7,9 +7,9 @@ mobilné ovládanie cez tunel tým nie sú dotknuté).
 """
 from __future__ import annotations
 
-import inspect
 import logging
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -21,6 +21,11 @@ _RUN_NAME = "N1GHT Bot"
 _minimize_to_tray = True
 _tray_icon = None
 _intentional_quit = False
+_window_child = None
+_parent_closing = False
+# Exit kódy dcérskeho procesu okna (main.py --window).
+WINDOW_EXIT_QUIT = 10
+WINDOW_EXIT_FAILED = 3
 # Ak sa GUI slučka vráti skôr, okno sa reálne neotvorilo (napr.
 # zlyhal WebView2) – nesmie to vyzerať ako normálne zavretie.
 _MIN_WINDOW_SECONDS = 8.0
@@ -29,6 +34,19 @@ _MIN_WINDOW_SECONDS = 8.0
 def set_minimize_to_tray(enabled: bool) -> None:
     global _minimize_to_tray
     _minimize_to_tray = bool(enabled)
+
+
+def _minimize_enabled() -> bool:
+    """Aktuálne nastavenie z configu – okno beží v dcérskom
+    procese, zmena v dashboarde sa tak prejaví hneď."""
+    try:
+        from .config import load_config
+        app_cfg = load_config().get("app") or {}
+        if "minimize_to_tray" in app_cfg:
+            return app_cfg.get("minimize_to_tray") is not False
+    except Exception:
+        pass
+    return _minimize_to_tray
 
 
 def _start_tray(window) -> bool:
@@ -68,16 +86,23 @@ def _start_tray(window) -> bool:
 
 
 def open_window(url: str, minimize_to_tray: bool = True) -> bool:
+    ok, _intentional = open_window_ex(url, minimize_to_tray)
+    return ok
+
+
+def open_window_ex(url: str, minimize_to_tray: bool = True):
     """Otvorí dashboard v natívnom okne; blokuje do zavretia.
 
-    Vráti True, ak okno bežalo (a používateľ ho zavrel), inak
-    False a volajúci otvorí prehliadač.
+    Vráti (True, True), ak používateľ okno/appku úmyselne
+    zavrel, inak (False, False) a volajúci otvorí prehliadač.
+    Beží v dcérskom procese (run_window_process), takže ani
+    natívny pád WebView2 nezabije server a bota.
     """
     try:
         import webview
     except ImportError:
         log.info("pywebview chýba, dashboard otvorím v prehliadači.")
-        return False
+        return False, False
     global _intentional_quit
     _intentional_quit = False
     set_minimize_to_tray(minimize_to_tray)
@@ -92,7 +117,7 @@ def open_window(url: str, minimize_to_tray: bool = True) -> bool:
             # Ak tray zlyhá, okno necháme otvorené – appka nesmie
             # potichu zmiznúť bez okna aj bez tray ikony.
             global _intentional_quit
-            if _minimize_to_tray:
+            if _minimize_enabled():
                 if _start_tray(window):
                     log.info("Okno minimalizované do tray, bot "
                              "beží na pozadí.")
@@ -108,21 +133,12 @@ def open_window(url: str, minimize_to_tray: bool = True) -> bool:
             window.events.closing += _on_closing
         except Exception:
             log.exception("Nepodarilo sa naviazať zavretie okna.")
-        # Ikona okna = naše N1GHT logo (static/icon-512.png,
-        # v exe balíku cez PyInstaller datas). Podporu parametra
-        # icon zisťujeme zo signatúry: odchytávať TypeError okolo
-        # celej GUI slučky a volať start() druhýkrát môže spôsobiť,
-        # že druhý štart sa okamžite vráti a appka potichu skončí.
-        icon = _icon_path()
-        kwargs = {}
-        if icon:
-            try:
-                if "icon" in inspect.signature(webview.start).parameters:
-                    kwargs["icon"] = str(icon)
-            except (TypeError, ValueError):
-                pass
+        # Presne ako vo fungujúcej 1.0.0: žiadny icon parameter
+        # (prišiel v 1.1.0 a okno sa odvtedy na Windowse
+        # neotvorilo, proces skončil bez chyby v logu).
+        # Ikona exe aj tray zostáva naše logo.
         started = time.monotonic()
-        webview.start(**kwargs)
+        webview.start()
         elapsed = time.monotonic() - started
         log.info("Natívne okno skončilo po %.1f s (úmyselné "
                  "ukončenie: %s).", elapsed, _intentional_quit)
@@ -130,11 +146,11 @@ def open_window(url: str, minimize_to_tray: bool = True) -> bool:
             log.error("Natívne okno sa zavrelo hneď po štarte, "
                       "dashboard otvorím v prehliadači a bot "
                       "zostáva bežať.")
-            return False
-        return True
+            return False, False
+        return True, _intentional_quit
     except Exception:
         log.exception("Natívne okno zlyhalo, skúsim prehliadač.")
-        return False
+        return False, False
 
 
 def _icon_path() -> Path | None:
@@ -150,10 +166,59 @@ def _icon_path() -> Path | None:
     return None
 
 
+def _window_command(url: str, minimize_to_tray: bool) -> list:
+    args = ["--window", url,
+            "--tray" if minimize_to_tray else "--no-tray"]
+    if getattr(sys, "frozen", False):
+        return [sys.executable, *args]
+    main = Path(__file__).resolve().parent.parent / "main.py"
+    return [sys.executable, str(main), *args]
+
+
+def run_window_process(url: str, minimize_to_tray: bool = True) -> str:
+    """Okno v dcérskom procese; server a bot bežia v tomto.
+
+    Vráti "quit" (používateľ appku zavrel / ukončil z tray /
+    aktualizácia), alebo "failed" (okno zlyhalo či spadlo –
+    volajúci otvorí dashboard v prehliadači a bot beží ďalej).
+    Natívny pád WebView2 tak zabije len okno, nie celú appku.
+    """
+    global _window_child, _parent_closing
+    _parent_closing = False
+    try:
+        _window_child = subprocess.Popen(
+            _window_command(url, minimize_to_tray),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL)
+    except OSError:
+        log.exception("Proces okna sa nepodarilo spustiť.")
+        return "failed"
+    started = time.monotonic()
+    code = _window_child.wait()
+    elapsed = time.monotonic() - started
+    _window_child = None
+    log.info("Proces okna skončil po %.1f s (kód %s).",
+             elapsed, code)
+    if _parent_closing or code == WINDOW_EXIT_QUIT:
+        return "quit"
+    log.error("Natívne okno zlyhalo (kód %s po %.1f s), "
+              "dashboard otvorím v prehliadači a bot zostáva "
+              "bežať.", code, elapsed)
+    return "failed"
+
+
 def close_window() -> None:
-    """Zavrie natívne okno (po aktualizácii, aby proces skončil)."""
-    global _intentional_quit
+    """Zavrie natívne okno (po aktualizácii / vypnutí bota)."""
+    global _intentional_quit, _parent_closing
     _intentional_quit = True
+    _parent_closing = True
+    child = _window_child
+    if child is not None and child.poll() is None:
+        try:
+            child.terminate()
+        except OSError:
+            pass
     try:
         import webview
         for window in list(webview.windows):

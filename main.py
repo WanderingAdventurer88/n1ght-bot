@@ -77,6 +77,18 @@ def main() -> None:
         exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
     from n1ght_stream_bot import __version__, auth, desktop, secrets_store, updater
     from n1ght_stream_bot.config import app_dir, server_mode
+    if "--window" in sys.argv:
+        # Dcérsky proces len s oknom; server a bot bežia
+        # v rodičovskom procese, pád okna ich nezabije.
+        idx = sys.argv.index("--window")
+        url = sys.argv[idx + 1] if idx + 1 < len(sys.argv) else \
+            "http://127.0.0.1:8765"
+        ok, intentional = desktop.open_window_ex(
+            url, minimize_to_tray="--no-tray" not in sys.argv)
+        log.info("Proces okna končí (ok=%s, úmyselné=%s).",
+                 ok, intentional)
+        sys.exit(desktop.WINDOW_EXIT_QUIT if intentional
+                 else desktop.WINDOW_EXIT_FAILED)
     secrets_store.load_into_environ()
     from n1ght_stream_bot.bot import N1ghtStreamBot
     from n1ght_stream_bot.dashboard import serve, serve_in_thread
@@ -133,10 +145,11 @@ def main() -> None:
                 threading.Event().wait(0.1)
             else:
                 log.error("Dashboard na porte %s nenabehol.", port)
-            if not desktop.open_window(
-                    f"http://127.0.0.1:{port}",
-                    minimize_to_tray=app_cfg.get(
-                        "minimize_to_tray", True) is not False):
+            outcome = desktop.run_window_process(
+                f"http://127.0.0.1:{port}",
+                minimize_to_tray=app_cfg.get(
+                    "minimize_to_tray", True) is not False)
+            if outcome == "failed":
                 log.info("Dashboard beží v prehliadači na "
                          "http://127.0.0.1:%s, bot zostáva bežať.",
                          port)

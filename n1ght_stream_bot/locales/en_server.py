@@ -14,6 +14,9 @@ TRANSLATIONS: dict[str, str] = {
     "🛠️ Opravené": "🛠️ Fixed",
     "🔄 Zmenené": "🔄 Changed",
     "🗑️ Odstránené": "🗑️ Removed",
+    # 1.1.2
+    "Štart appky na Windowse: okno appky teraz beží oddelene od bota, takže ak sa okno nepodarí otvoriť, dashboard sa otvorí v prehliadači a bot zostáva bežať.":
+        "App startup on Windows: the app window now runs separately from the bot, so if the window cannot open, the dashboard opens in the browser and the bot keeps running.",
     # 1.1.1
     "Štart appky na Windowse: ak sa natívne okno zavrie "
     "hneď po štarte, dashboard sa otvorí v prehliadači "

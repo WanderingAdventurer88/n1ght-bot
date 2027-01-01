@@ -114,3 +114,50 @@ class DesktopWindowTests(unittest.TestCase):
             closing = window.events.closing.handlers[0]
             self.assertFalse(closing())  # X okno nezavrie, nezmizne
             self.assertFalse(window.hidden)
+
+
+class WindowProcessTests(unittest.TestCase):
+    """Regresia 1.1.0/1.1.1: natívny pád okna zabil celú appku
+    aj server. Okno preto beží v dcérskom procese."""
+
+    def _run_with_code(self, code):
+        child = mock.Mock()
+        child.wait.return_value = code
+        with mock.patch.object(desktop.subprocess, "Popen",
+                               return_value=child):
+            return desktop.run_window_process("http://x")
+
+    def test_window_crash_falls_back_to_browser(self):
+        self.assertEqual(self._run_with_code(1), "failed")
+        self.assertEqual(
+            self._run_with_code(desktop.WINDOW_EXIT_FAILED),
+            "failed")
+
+    def test_intentional_quit_shuts_down(self):
+        self.assertEqual(
+            self._run_with_code(desktop.WINDOW_EXIT_QUIT), "quit")
+
+    def test_parent_closing_is_quit_not_crash(self):
+        child = mock.Mock()
+
+        def wait():
+            desktop._parent_closing = True
+            return 1
+        child.wait.side_effect = wait
+        with mock.patch.object(desktop.subprocess, "Popen",
+                               return_value=child):
+            self.assertEqual(
+                desktop.run_window_process("http://x"), "quit")
+
+    def test_window_start_has_no_icon_kwarg(self):
+        # 1.0.0 (fungovala) volala webview.start() bez icon;
+        # icon parameter prišiel v 1.1.0 a okno sa neotvorilo.
+        seen = {}
+
+        def start(**kwargs):
+            seen.update(kwargs)
+        module, _ = _fake_webview(start)
+        with mock.patch.dict("sys.modules", {"webview": module}), \
+                mock.patch.object(desktop, "_MIN_WINDOW_SECONDS", 0):
+            desktop.open_window("http://x")
+        self.assertEqual(seen, {})

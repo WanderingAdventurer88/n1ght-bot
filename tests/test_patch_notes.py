@@ -31,7 +31,7 @@ class PatchNotesStateTest(unittest.TestCase):
         self.assertTrue(state["show"])
         self.assertFalse(state["fresh_install"])
         self.assertEqual([n["version"] for n in state["notes"]],
-                         ["1.1.1", "1.1.0"])
+                         ["1.1.2", "1.1.1", "1.1.0"])
 
     def test_no_show_after_acknowledge(self):
         cfg = config_with_seen("2026.12.31.2")
@@ -60,18 +60,18 @@ class PatchNotesStateTest(unittest.TestCase):
     def test_skipped_versions_show_all_in_between(self):
         state = patch_notes.state(config_with_seen("2026.12.31.1"))
         self.assertEqual([n["version"] for n in state["notes"]],
-                         ["1.1.1", "1.1.0", "1.0.0"])
+                         ["1.1.2", "1.1.1", "1.1.0", "1.0.0"])
 
     def test_categories_only_with_items_and_in_order(self):
         state = patch_notes.state(config_with_seen("2026.12.31.2"))
-        categories = state["notes"][1]["categories"]
+        categories = state["notes"][2]["categories"]
         self.assertEqual([c["label"] for c in categories],
                          ["✨ Pridané", "🛠️ Opravené", "🔄 Zmenené"])
         for category in categories:
             self.assertTrue(category["items"])
         # História obsahuje aj predchádzajúce verzie pre kartu Novinky.
         self.assertEqual([n["version"] for n in state["history"]],
-                         ["1.1.1", "1.1.0", "1.0.0", "0.9.0"])
+                         ["1.1.2", "1.1.1", "1.1.0", "1.0.0", "0.9.0"])
 
     def test_current_notes_cover_new_features(self):
         text = json.dumps(patch_notes.notes_for("1.1.0"),

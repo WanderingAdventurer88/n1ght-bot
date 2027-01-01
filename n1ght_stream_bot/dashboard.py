@@ -1048,6 +1048,7 @@ def make_handler(bot: N1ghtStreamBot):
                              "message": "Bot sa vypína."})
             server = getattr(self, "server_ref", None) or self.server
             threading.Timer(0.3, server.shutdown).start()
+            threading.Timer(0.4, desktop.close_window).start()
 
         # ------------------------------------------------- prihlasovanie
         def _handle_login(self, data):
