@@ -14,6 +14,22 @@ TRANSLATIONS: dict[str, str] = {
     "🛠️ Opravené": "🛠️ Fixed",
     "🔄 Zmenené": "🔄 Changed",
     "🗑️ Odstránené": "🗑️ Removed",
+    # 1.2.0
+    'Deutsch': 'Deutsch', 'Čeština': 'Čeština', '⚙️': '⚙️',
+    'Nastavenia': 'Settings',
+    'Pripojenie platforiem': 'Platform connections',
+    '⚙️ Aplikácia a mobil': '⚙️ App and mobile',
+    'Modrý oceán': 'Blue Ocean',
+    'Hlboká modrá s tyrkysovým akcentom': 'Deep blue with a turquoise accent',
+    'Lesná zelená': 'Forest Green',
+    'Tmavozelený pokojný vzhľad': 'Calm dark-green look',
+    'Západ slnka': 'Sunset',
+    'Oranžovo-ružový gradient': 'Orange-pink gradient',
+    'Retro béžová': 'Retro Beige',
+    'Svetlý retro papierový štýl': 'Light retro paper style',
+    'Nová kategória Nastavenia: jazyk, téma vzhľadu, nastavenia aplikácie, ovládanie z mobilu a heslo dashboardu sú teraz prehľadne na jednom mieste. V Pripojení platforiem ostalo len pripojenie Kicku, Twitchu, YouTube a tunela.': 'New Settings category: language, appearance theme, app settings, mobile control and the dashboard password are now clearly in one place. Platform connections now only holds connecting Kick, Twitch, YouTube and the tunnel.',
+    'Dva nové jazyky: čeština a nemčina pre dashboard aj správy bota do chatu, popri slovenčine a angličtine.': "Two new languages: Czech and German for the dashboard and the bot's chat messages, alongside Slovak and English.",
+    'Štyri nové témy vzhľadu: Modrý oceán, Lesná zelená, Západ slnka a Retro béžová.': 'Four new appearance themes: Blue Ocean, Forest Green, Sunset and Retro Beige.',
     # 1.1.4
     "Prepínanie jazyka: angličtina sa už naozaj prepne. Slovník prekladov chýbal v zabalenej appke, takže prepnutie do angličtiny nič nespravilo.":
         "Language switching: English now really switches. The translation dictionary was missing from the packaged app, so switching to English did nothing.",

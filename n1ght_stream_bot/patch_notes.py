@@ -20,8 +20,19 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
-        "version": "1.1.4",
-        "added": [],
+        "version": "1.2.0",
+        "added": [
+            "Nová kategória Nastavenia: jazyk, téma vzhľadu, "
+            "nastavenia aplikácie, ovládanie z mobilu a heslo "
+            "dashboardu sú teraz prehľadne na jednom mieste. "
+            "V Pripojení platforiem ostalo len pripojenie "
+            "Kicku, Twitchu, YouTube a tunela.",
+            "Dva nové jazyky: čeština a nemčina pre dashboard "
+            "aj správy bota do chatu, popri slovenčine "
+            "a angličtine.",
+            "Štyri nové témy vzhľadu: Modrý oceán, Lesná zelená, "
+            "Západ slnka a Retro béžová.",
+        ],
         "fixed": [
             "Prepínanie jazyka: angličtina sa už naozaj prepne. "
             "Slovník prekladov chýbal v zabalenej appke, takže "

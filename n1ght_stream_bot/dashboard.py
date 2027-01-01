@@ -52,7 +52,8 @@ def _translate_payload(data, language: str):
     return data
 
 
-THEMES = ("moderny", "neon", "minimal", "kokpit")
+THEMES = ("moderny", "neon", "minimal", "kokpit",
+          "ocean", "les", "zapad", "retro")
 
 
 def normalize_theme(value) -> str:

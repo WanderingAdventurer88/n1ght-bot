@@ -18,7 +18,7 @@ class LanguageConfigTest(unittest.TestCase):
         self.assertEqual(i18n.ui_language(DEFAULT_CONFIG), "sk")
         self.assertEqual(i18n.bot_language(DEFAULT_CONFIG), "sk")
         self.assertEqual(i18n.ui_language({}), "sk")
-        self.assertEqual(i18n.normalize("de"), "sk")
+        self.assertEqual(i18n.normalize("fr"), "sk")
         self.assertEqual(i18n.normalize("en-US"), "en")
 
     def test_bot_language_same_or_separate(self):
@@ -165,11 +165,42 @@ class BundledDictionaryTest(unittest.TestCase):
             encoding="utf-8")
         self.assertNotIn("import_module(", source)
         self.assertIn("from .locales import en", source)
+        self.assertIn("from .locales import cs", source)
+        self.assertIn("from .locales import de", source)
         self.assertGreater(len(i18n.translations("en")), 1000)
 
     def test_spec_bundles_locales(self):
         spec = (ROOT / "n1ght-bot.spec").read_text(encoding="utf-8")
         self.assertIn("n1ght_stream_bot.locales.en", spec)
+
+
+class NewLanguagesTest(unittest.TestCase):
+    def test_czech_and_german(self):
+        for code in ("cs", "de"):
+            self.assertIn(code, i18n.LANGUAGES)
+            self.assertGreater(len(i18n.translations(code)), 1000)
+            cfg = {"app": {"language": code, "bot_language": "same"}}
+            self.assertEqual(i18n.ui_language(cfg), code)
+            self.assertEqual(i18n.bot_language(cfg), code)
+        self.assertEqual(i18n.t("Nastavenia", "cs"), "Nastavení")
+        self.assertEqual(i18n.t("Nastavenia", "de"), "Einstellungen")
+        # Rovnaké kľúče ako angličtina.
+        from n1ght_stream_bot.locales.cs import TRANSLATIONS as CS
+        from n1ght_stream_bot.locales.de import TRANSLATIONS as DE
+        self.assertEqual(set(CS), set(EN))
+        self.assertEqual(set(DE), set(EN))
+
+    def test_settings_category_and_new_themes(self):
+        index = (ROOT / "static" / "index.html").read_text(
+            encoding="utf-8")
+        self.assertIn('data-tab="nastavenia"', index)
+        self.assertIn('id="panel-nastavenia"', index)
+        self.assertIn("Pripojenie platforiem", index)
+        for theme in ("ocean", "les", "zapad", "retro"):
+            self.assertIn(f'data-theme-option="{theme}"', index)
+            self.assertIn(f'html[data-theme="{theme}"]', index)
+            self.assertEqual(dashboard.normalize_theme(theme), theme)
+        self.assertEqual(len(dashboard.THEMES), 8)
 
 
 if __name__ == "__main__":

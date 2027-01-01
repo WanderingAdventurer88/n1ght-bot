@@ -21,18 +21,24 @@ from functools import lru_cache
 # takže prepnutie jazyka by nič nespravilo (chyba 1.1.0-1.1.3).
 # Nový jazyk: pridaj locales/<kód>.py, import nižšie, záznam
 # do LANGUAGES a do _DICTIONARIES.
+from .locales import cs as _cs
+from .locales import de as _de
 from .locales import en as _en
 
 # Kód jazyka -> názov v jeho vlastnom jazyku (pre prepínač).
 LANGUAGES: dict[str, str] = {
     "sk": "Slovenčina",
     "en": "English",
+    "cs": "Čeština",
+    "de": "Deutsch",
 }
 
 DEFAULT_LANGUAGE = "sk"
 
 _DICTIONARIES = {
     "en": _en.TRANSLATIONS,
+    "cs": _cs.TRANSLATIONS,
+    "de": _de.TRANSLATIONS,
 }
 
 

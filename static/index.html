@@ -15,6 +15,10 @@
 html[data-theme="neon"]{--bg:#070818;--bg-image:radial-gradient(900px 500px at 85% -10%,rgba(168,85,247,.35),transparent 60%),radial-gradient(700px 500px at -10% 110%,rgba(34,211,238,.18),transparent 60%);--card:#10142b;--input:#0b0e22;--badge:#1c2145;--savebar:rgba(16,20,43,.94);--line:rgba(34,211,238,.45);--text:#f4f6ff;--muted:#a5b4d4;--red:#ff2e7e;--accent2:#22d3ee;--tab-active-bg:rgba(255,46,126,.16);--tab-active-border:#ff2e7e;--radius:16px;--card-shadow:0 0 0 1px rgba(34,211,238,.12),0 10px 30px rgba(0,0,0,.45)}
 html[data-theme="minimal"]{--bg:#f7f7f8;--card:#ffffff;--input:#ffffff;--badge:#f3f4f6;--savebar:rgba(255,255,255,.95);--line:#e5e7eb;--text:#17171c;--muted:#6b7280;--red:#e11d48;--accent2:#e11d48;--tab-active-bg:#ffe4ec;--tab-active-text:#e11d48;--tab-active-border:transparent;--radius:18px;--tab-radius:12px;--card-shadow:0 1px 3px rgba(0,0,0,.05)}
 html[data-theme="kokpit"]{--bg:#0d0a10;--bg-image:radial-gradient(800px 450px at 100% -10%,rgba(255,59,71,.14),transparent 60%);--card:#1a1620;--input:#120e17;--badge:#2a2233;--savebar:rgba(26,22,32,.95);--sidebar-bg:linear-gradient(180deg,#2a0f18,#170d1f);--line:#332a3d;--text:#f5f2f7;--muted:#a79fb0;--red:#ff3b47;--accent2:#ff3b47;--tab-active-bg:#ffffff;--tab-active-text:#17171c;--tab-active-border:transparent;--radius:20px;--tab-radius:99px;--card-shadow:0 12px 32px rgba(0,0,0,.35)}
+html[data-theme="ocean"]{--bg:#04121f;--bg-image:radial-gradient(900px 500px at 80% -10%,rgba(14,165,233,.28),transparent 60%);--card:#0a2236;--input:#071a2c;--badge:#12344f;--savebar:rgba(10,34,54,.94);--line:#1c4a6b;--text:#eaf6ff;--muted:#9cc3dd;--red:#0ea5e9;--accent2:#38bdf8;--tab-active-bg:rgba(14,165,233,.18);--tab-active-border:#0ea5e9;--radius:16px;--card-shadow:0 10px 30px rgba(0,0,0,.4)}
+html[data-theme="les"]{--bg:#0a140d;--bg-image:radial-gradient(800px 450px at 0% -10%,rgba(34,197,94,.16),transparent 60%);--card:#12211a;--input:#0d1a13;--badge:#1d3327;--savebar:rgba(18,33,26,.94);--line:#274a36;--text:#eef7f0;--muted:#a7c4b2;--red:#22c55e;--accent2:#4ade80;--tab-active-bg:rgba(34,197,94,.16);--tab-active-border:#22c55e;--radius:14px;--card-shadow:0 10px 28px rgba(0,0,0,.35)}
+html[data-theme="zapad"]{--bg:#180b12;--bg-image:linear-gradient(160deg,rgba(249,115,22,.22),transparent 55%),radial-gradient(800px 450px at 100% 0%,rgba(236,72,153,.25),transparent 60%);--card:#2a1420;--input:#200e19;--badge:#3d1e2f;--savebar:rgba(42,20,32,.94);--line:#55293f;--text:#fff4ec;--muted:#d8b4a6;--red:#f97316;--accent2:#ec4899;--tab-active-bg:rgba(249,115,22,.18);--tab-active-border:#f97316;--radius:18px;--card-shadow:0 12px 32px rgba(0,0,0,.4)}
+html[data-theme="retro"]{--bg:#f3ead8;--card:#fffaf0;--input:#fffdf6;--badge:#eadfc6;--savebar:rgba(255,250,240,.95);--line:#d8c8a3;--text:#33261a;--muted:#7a6a55;--red:#b45309;--accent2:#92400e;--tab-active-bg:#fde68a;--tab-active-text:#92400e;--tab-active-border:transparent;--radius:8px;--tab-radius:6px;--card-shadow:0 2px 0 rgba(146,64,14,.25)}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);background-image:var(--bg-image);background-attachment:fixed;color:var(--text);font-family:system-ui,Segoe UI,Arial,sans-serif}
 header{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 h1{margin:0;font-size:26px;letter-spacing:1px}h1 span{color:var(--red)}
@@ -110,7 +114,7 @@ html[data-theme="kokpit"] .tab.active{box-shadow:none;font-weight:700}
 .theme-option b{display:block;margin-bottom:4px}
 .theme-option small{color:var(--muted);font-weight:400}
 </style></head><body>
-<header><h1>N1GHT <span>BOT</span></h1><div class="muted">ovládanie pre Kick · Twitch · YouTube</div><label class="theme-switch">🎨 <select id="theme-select" aria-label="Téma vzhľadu" onchange="setTheme(this.value)"><option value="moderny">Moderný tmavý</option><option value="neon">Gaming neón</option><option value="minimal">Čistý minimalistický</option><option value="kokpit">Stream kokpit</option></select></label><label class="lang-switch" data-no-i18n>🌐 <select id="lang-select" aria-label="Jazyk / Language" onchange="setLanguage(this.value)"><option value="sk">Slovenčina</option><option value="en">English</option></select></label><div id="header-status"></div></header>
+<header><h1>N1GHT <span>BOT</span></h1><div class="muted">ovládanie pre Kick · Twitch · YouTube</div><label class="theme-switch">🎨 <select id="theme-select" aria-label="Téma vzhľadu" onchange="setTheme(this.value)"><option value="moderny">Moderný tmavý</option><option value="neon">Gaming neón</option><option value="minimal">Čistý minimalistický</option><option value="kokpit">Stream kokpit</option><option value="ocean">Modrý oceán</option><option value="les">Lesná zelená</option><option value="zapad">Západ slnka</option><option value="retro">Retro béžová</option></select></label><label class="lang-switch" data-no-i18n>🌐 <select id="lang-select" aria-label="Jazyk / Language" onchange="setLanguage(this.value)"><option value="sk">Slovenčina</option><option value="en">English</option><option value="cs">Čeština</option><option value="de">Deutsch</option></select></label><div id="header-status"></div></header>
 <div id="update-banner" role="alert">
 <div class="grow"><b>🔄 Dostupná aktualizácia <span id="update-version"></span></b>
 <div class="muted" id="update-notes"></div></div>
@@ -137,7 +141,8 @@ html[data-theme="kokpit"] .tab.active{box-shadow:none;font-weight:700}
 <button type="button" class="tab" data-tab="giveaway" onclick="showTab('giveaway')"><span>🎁</span>Giveaway</button>
 <button type="button" class="tab" data-tab="widgety" onclick="showTab('widgety')"><span>🧩</span>Widgety</button>
 <button type="button" class="tab" data-tab="discord" onclick="showTab('discord')"><span>💬</span>Discord</button>
-<button type="button" class="tab" data-tab="setup" onclick="showTab('setup')"><span>🔌</span>Setup / Pripojenie</button>
+<button type="button" class="tab" data-tab="nastavenia" onclick="showTab('nastavenia')"><span>⚙️</span>Nastavenia</button>
+<button type="button" class="tab" data-tab="setup" onclick="showTab('setup')"><span>🔌</span>Pripojenie platforiem</button>
 <button type="button" class="tab" data-tab="logy" onclick="showTab('logy')"><span>📋</span>Logy</button>
 </nav>
 <div class="sidebar-status"><h3>Stav platforiem</h3>
@@ -504,11 +509,11 @@ bude offline. Token ostáva len lokálne v <code>.env</code> vedľa appky.</p>
 </section>
 </div>
 
-<div class="panel" id="panel-setup">
+<div class="panel" id="panel-nastavenia">
 <section class="card"><h2>🌐 Jazyk</h2>
 <p class="muted">Jazyk aplikácie prepne celý dashboard. Jazyk správ bota určuje, v akom jazyku bot odpovedá v chate; tvoje vlastné texty sa nemenia.</p>
-<div class="row"><div><label>Jazyk aplikácie</label><select id="setup-lang" onchange="setLanguage(this.value)"><option value="sk">Slovenčina</option><option value="en">English</option></select></div>
-<div><label>Jazyk správ bota do chatu</label><select id="setup-bot-lang" onchange="setBotLanguage(this.value)"><option value="same">Rovnaký ako jazyk aplikácie</option><option value="sk">Slovenčina</option><option value="en">English</option></select></div></div></section>
+<div class="row"><div><label>Jazyk aplikácie</label><select id="setup-lang" onchange="setLanguage(this.value)"><option value="sk">Slovenčina</option><option value="en">English</option><option value="cs">Čeština</option><option value="de">Deutsch</option></select></div>
+<div><label>Jazyk správ bota do chatu</label><select id="setup-bot-lang" onchange="setBotLanguage(this.value)"><option value="same">Rovnaký ako jazyk aplikácie</option><option value="sk">Slovenčina</option><option value="en">English</option><option value="cs">Čeština</option><option value="de">Deutsch</option></select></div></div></section>
 <section class="card"><h2>🎨 Téma vzhľadu</h2>
 <p class="muted">Vyber si vzhľad celého dashboardu. Voľba sa uloží a ostane aj po reštarte či aktualizácii.</p>
 <div class="theme-grid">
@@ -516,7 +521,51 @@ bude offline. Token ostáva len lokálne v <code>.env</code> vedľa appky.</p>
 <button type="button" class="theme-option" data-theme-option="neon" onclick="setTheme('neon')"><span class="theme-swatch"><span style="background:#070818"></span><span style="background:#ff2e7e"></span><span style="background:#22d3ee"></span></span><b>Gaming neón</b><small>Tmavomodrý neónový gaming štýl</small></button>
 <button type="button" class="theme-option" data-theme-option="minimal" onclick="setTheme('minimal')"><span class="theme-swatch"><span style="background:#ffffff"></span><span style="background:#f3f4f6"></span><span style="background:#e11d48"></span></span><b>Čistý minimalistický</b><small>Svetlý a vzdušný dizajn</small></button>
 <button type="button" class="theme-option" data-theme-option="kokpit" onclick="setTheme('kokpit')"><span class="theme-swatch"><span style="background:#2a0f18"></span><span style="background:#1a1620"></span><span style="background:#ff3b47"></span></span><b>Stream kokpit</b><small>Gradient sidebar a veľké karty</small></button>
+<button type="button" class="theme-option" data-theme-option="ocean" onclick="setTheme('ocean')"><span class="theme-swatch"><span style="background:#04121f"></span><span style="background:#0a2236"></span><span style="background:#0ea5e9"></span></span><b>Modrý oceán</b><small>Hlboká modrá s tyrkysovým akcentom</small></button>
+<button type="button" class="theme-option" data-theme-option="les" onclick="setTheme('les')"><span class="theme-swatch"><span style="background:#0a140d"></span><span style="background:#12211a"></span><span style="background:#22c55e"></span></span><b>Lesná zelená</b><small>Tmavozelený pokojný vzhľad</small></button>
+<button type="button" class="theme-option" data-theme-option="zapad" onclick="setTheme('zapad')"><span class="theme-swatch"><span style="background:#180b12"></span><span style="background:#2a1420"></span><span style="background:#f97316"></span></span><b>Západ slnka</b><small>Oranžovo-ružový gradient</small></button>
+<button type="button" class="theme-option" data-theme-option="retro" onclick="setTheme('retro')"><span class="theme-swatch"><span style="background:#f3ead8"></span><span style="background:#fffaf0"></span><span style="background:#b45309"></span></span><b>Retro béžová</b><small>Svetlý retro papierový štýl</small></button>
 </div></section>
+<section class="card"><h2>⚙️ Aplikácia a mobil</h2>
+<div class="item"><b>⚙️ Nastavenia aplikácie</b>
+<label class="switch"><input type="checkbox" id="app-autostart"
+ onchange="saveAutostart()"> Spustiť N1GHT Bot automaticky po prihlásení do Windows</label>
+<label class="switch"><input type="checkbox" id="app-update-notifications"
+ onchange="saveAppSettings()"> Upozornenia na aktualizáciu (banner, keď je novšia verzia)</label>
+<label class="switch"><input type="checkbox" id="app-minimize-tray"
+ onchange="saveAppSettings()"> Pri zavretí okna (X) nechať appku bežať na pozadí v tray</label>
+<p class="muted">Aktualizácie: appka po štarte sama skontroluje GitHub a ak je
+novšia verzia, hore vyskočí banner s tlačidlom Aktualizovať.
+Nastavenia a body ostanú zachované. Keď appka beží v tray, otvoríš ju
+kliknutím na ikonu N1GHT pri hodinách, tam ju vieš aj ukončiť.</p>
+<p class="muted" id="update-status"></p>
+<button class="ghost" onclick="checkUpdate(true)">Skontrolovať aktualizácie</button></div>
+<div class="item"><b>📱 Ovládanie z mobilu</b>
+<p class="muted">Dashboard vieš ovládať aj z telefónu cez tunelovú adresu.
+Na počítači heslo netreba, <b>v mobile sa prihlásiš heslom</b> nižšie.
+Postup: <b>1.</b> nastav si heslo (karta 🔐 pod týmto), <b>2.</b> mobilom
+načítaj QR kód, <b>3.</b> prihlás sa a pridaj si stránku na plochu ako
+appku (Android Chrome: menu ⋮ → Pridať na plochu; iPhone Safari:
+Zdieľať → Pridať na plochu). Bot aj tunel musia na PC bežať.</p>
+<div id="mobile-qr-wrap"><p class="muted">Načítavam adresu tunela…</p></div>
+<p class="muted" id="mobile-status"></p>
+<div style="margin-top:10px"><button id="install-app" style="display:none"
+ onclick="installApp()">📲 Pridať na plochu ako appku</button></div></div>
+<div class="item"><b>🔐 Heslo dashboardu (pre mobil)</b>
+<p class="muted" id="password-note">Heslo chráni prístup cez tunel (mobil).
+Na tomto počítači ho zadávať netreba a súčasné heslo tu pri zmene
+nevyplňuj – stačí nové. Zmena hesla odhlási všetky prihlásené mobily.</p>
+<label>Súčasné heslo (len pri zmene z mobilu)</label><input id="pw-current" type="password" autocomplete="current-password">
+<label>Nové heslo (aspoň 8 znakov)</label><input id="pw-new" type="password" autocomplete="new-password">
+<label>Nové heslo ešte raz</label><input id="pw-new2" type="password" autocomplete="new-password">
+<div style="margin-top:12px"><button onclick="changePassword()">Nastaviť / zmeniť heslo</button>
+<button class="ghost" onclick="logout()">Odhlásiť sa</button>
+<span id="pw-msg" class="muted"></span></div></div>
+</section>
+
+</div>
+
+<div class="panel" id="panel-setup">
 <section class="card"><h2>👋 Prvé spustenie – nastavenie krok za krokom</h2>
 <p class="muted">N1GHT Bot je zadarmo pre každého streamera. Tokeny a heslá ostávajú
 len na tvojom PC v súbore <code>.env</code> vedľa aplikácie, nikam sa neposielajú.</p>
@@ -591,40 +640,6 @@ klikni Importovať, appku zavri a znova otvor. Potom môžeš starý priečinok 
 <input id="import-path" placeholder="Cesta k starému priečinku bota" style="width:100%">
 <div style="margin-top:8px"><button onclick="importSettings()">Importovať nastavenia</button>
 <span class="muted" id="import-msg"></span></div></div>
-<div class="item"><b>⚙️ Nastavenia aplikácie</b>
-<label class="switch"><input type="checkbox" id="app-autostart"
- onchange="saveAutostart()"> Spustiť N1GHT Bot automaticky po prihlásení do Windows</label>
-<label class="switch"><input type="checkbox" id="app-update-notifications"
- onchange="saveAppSettings()"> Upozornenia na aktualizáciu (banner, keď je novšia verzia)</label>
-<label class="switch"><input type="checkbox" id="app-minimize-tray"
- onchange="saveAppSettings()"> Pri zavretí okna (X) nechať appku bežať na pozadí v tray</label>
-<p class="muted">Aktualizácie: appka po štarte sama skontroluje GitHub a ak je
-novšia verzia, hore vyskočí banner s tlačidlom Aktualizovať.
-Nastavenia a body ostanú zachované. Keď appka beží v tray, otvoríš ju
-kliknutím na ikonu N1GHT pri hodinách, tam ju vieš aj ukončiť.</p>
-<p class="muted" id="update-status"></p>
-<button class="ghost" onclick="checkUpdate(true)">Skontrolovať aktualizácie</button></div>
-<div class="item"><b>📱 Ovládanie z mobilu</b>
-<p class="muted">Dashboard vieš ovládať aj z telefónu cez tunelovú adresu.
-Na počítači heslo netreba, <b>v mobile sa prihlásiš heslom</b> nižšie.
-Postup: <b>1.</b> nastav si heslo (karta 🔐 pod týmto), <b>2.</b> mobilom
-načítaj QR kód, <b>3.</b> prihlás sa a pridaj si stránku na plochu ako
-appku (Android Chrome: menu ⋮ → Pridať na plochu; iPhone Safari:
-Zdieľať → Pridať na plochu). Bot aj tunel musia na PC bežať.</p>
-<div id="mobile-qr-wrap"><p class="muted">Načítavam adresu tunela…</p></div>
-<p class="muted" id="mobile-status"></p>
-<div style="margin-top:10px"><button id="install-app" style="display:none"
- onclick="installApp()">📲 Pridať na plochu ako appku</button></div></div>
-<div class="item"><b>🔐 Heslo dashboardu (pre mobil)</b>
-<p class="muted" id="password-note">Heslo chráni prístup cez tunel (mobil).
-Na tomto počítači ho zadávať netreba a súčasné heslo tu pri zmene
-nevyplňuj – stačí nové. Zmena hesla odhlási všetky prihlásené mobily.</p>
-<label>Súčasné heslo (len pri zmene z mobilu)</label><input id="pw-current" type="password" autocomplete="current-password">
-<label>Nové heslo (aspoň 8 znakov)</label><input id="pw-new" type="password" autocomplete="new-password">
-<label>Nové heslo ešte raz</label><input id="pw-new2" type="password" autocomplete="new-password">
-<div style="margin-top:12px"><button onclick="changePassword()">Nastaviť / zmeniť heslo</button>
-<button class="ghost" onclick="logout()">Odhlásiť sa</button>
-<span id="pw-msg" class="muted"></span></div></div>
 </section>
 </div>
 
@@ -711,7 +726,7 @@ function initLanguageSelects(){
  if(setup)setup.value=I18N.language||'sk';
  if(bot)bot.value=I18N.bot_language||'same';
 }
-const THEMES=['moderny','neon','minimal','kokpit'];
+const THEMES=['moderny','neon','minimal','kokpit','ocean','les','zapad','retro'];
 let currentTheme=THEMES.includes(window.__N1GHT_THEME__)?window.__N1GHT_THEME__:'moderny';
 function applyTheme(theme){
  currentTheme=THEMES.includes(theme)?theme:'moderny';
@@ -720,7 +735,7 @@ function applyTheme(theme){
  document.querySelectorAll('[data-theme-option]').forEach(b=>
   b.classList.toggle('active',b.dataset.themeOption===currentTheme));
  const meta=document.querySelector('meta[name="theme-color"]');
- if(meta)meta.content={moderny:'#0a0a0c',neon:'#070818',minimal:'#f7f7f8',kokpit:'#0d0a10'}[currentTheme];
+ if(meta)meta.content={moderny:'#0a0a0c',neon:'#070818',minimal:'#f7f7f8',kokpit:'#0d0a10',ocean:'#04121f',les:'#0a140d',zapad:'#180b12',retro:'#f3ead8'}[currentTheme];
 }
 async function setTheme(theme){
  applyTheme(theme);
