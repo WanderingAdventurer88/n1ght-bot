@@ -75,7 +75,11 @@ def main() -> None:
         "Neošetrená chyba vo vlákne %s.",
         args.thread.name if args.thread else "?",
         exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
-    from n1ght_stream_bot import __version__, auth, desktop, secrets_store, updater
+    from n1ght_stream_bot import (__version__, auth, desktop,
+                                  installer, secrets_store, updater)
+    if installer.should_offer_install(sys.argv):
+        if installer.ask_and_install(__version__):
+            return
     from n1ght_stream_bot.config import app_dir, server_mode
     if "--window" in sys.argv:
         # Dcérsky proces len s oknom; server a bot bežia

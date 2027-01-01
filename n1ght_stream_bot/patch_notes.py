@@ -20,6 +20,15 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.5.0",
+        "added": [
+            "Inštalátor: stiahnutý N1GHT-Bot.exe sa pri prvom spustení opýta, kam appku nainštalovať (disk C, D a podobne), vytvorí priečinok N1GHT Bot, ikonku na ploche a v ponuke Štart a odinštalovanie vo Windows. Portable verzia funguje ďalej, nastavenia zostávajú vedľa exe a aktualizácie jedným kliknutím.",
+        ],
+        "fixed": [],
+        "changed": [],
+        "removed": [],
+    },
+    {
         "version": "1.4.0",
         "added": [
             "Plnohodnotný Prehľad: sumár streamov a štatistiky s kartami a grafmi followerov, správ, príkazov, bodov a giveaway. Čo je nové nájdeš teraz v Nastaveniach.",
