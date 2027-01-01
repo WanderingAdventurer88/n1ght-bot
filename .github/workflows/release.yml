@@ -4,10 +4,14 @@ on:
   push:
     tags:
       - "v*"
+    branches:
+      - main
+    paths:
+      - "release-tag.txt"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag releasu (napr. v2026.12.31.2)"
+        description: "Tag releasu (napr. v1.1.1)"
         required: true
 
 permissions:
@@ -20,6 +24,16 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'push' && github.ref || 'main' }}
+
+      - name: Určenie tagu
+        id: tag
+        shell: pwsh
+        run: |
+          if ("${{ inputs.tag }}") { $tag = "${{ inputs.tag }}" }
+          elseif ("${{ github.ref_type }}" -eq "tag") { $tag = "${{ github.ref_name }}" }
+          else { $tag = (Get-Content release-tag.txt -Raw).Trim() }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          Write-Host "Release tag: $tag"
 
       - uses: actions/setup-python@v5
         with:
@@ -49,8 +63,8 @@ jobs:
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.tag || github.ref_name }}
-          name: N1GHT Bot ${{ inputs.tag || github.ref_name }}
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: N1GHT Bot ${{ steps.tag.outputs.tag }}
           generate_release_notes: true
           files: |
             dist/N1GHT-Bot.exe
