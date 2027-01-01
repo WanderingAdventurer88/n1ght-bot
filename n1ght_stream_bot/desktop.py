@@ -7,9 +7,11 @@ mobilné ovládanie cez tunel tým nie sú dotknuté).
 """
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 import sys
+import time
 from pathlib import Path
 
 log = logging.getLogger("n1ght-stream-bot")
@@ -18,6 +20,10 @@ _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 _RUN_NAME = "N1GHT Bot"
 _minimize_to_tray = True
 _tray_icon = None
+_intentional_quit = False
+# Ak sa GUI slučka vráti skôr, okno sa reálne neotvorilo (napr.
+# zlyhal WebView2) – nesmie to vyzerať ako normálne zavretie.
+_MIN_WINDOW_SECONDS = 8.0
 
 
 def set_minimize_to_tray(enabled: bool) -> None:
@@ -42,6 +48,8 @@ def _start_tray(window) -> bool:
             window.show()
 
         def _quit(icon, item):
+            global _intentional_quit
+            _intentional_quit = True
             icon.stop()
             window.destroy()
 
@@ -70,30 +78,59 @@ def open_window(url: str, minimize_to_tray: bool = True) -> bool:
     except ImportError:
         log.info("pywebview chýba, dashboard otvorím v prehliadači.")
         return False
+    global _intentional_quit
+    _intentional_quit = False
     set_minimize_to_tray(minimize_to_tray)
     try:
+        log.info("Otváram natívne okno appky (%s).", url)
         window = webview.create_window(
             "N1GHT Bot", url, width=1280, height=860,
             min_size=(900, 600), background_color="#0a0a0c")
         def _on_closing():
             # X = minimalizovať do tray a nechať bota bežať na
             # pozadí, ak je to zapnuté v Nastaveniach aplikácie.
-            if _minimize_to_tray and _start_tray(window):
-                window.hide()
+            # Ak tray zlyhá, okno necháme otvorené – appka nesmie
+            # potichu zmiznúť bez okna aj bez tray ikony.
+            global _intentional_quit
+            if _minimize_to_tray:
+                if _start_tray(window):
+                    log.info("Okno minimalizované do tray, bot "
+                             "beží na pozadí.")
+                    window.hide()
+                    return False
+                log.error("Tray ikona zlyhala, okno nechávam "
+                          "otvorené.")
                 return False
+            _intentional_quit = True
             return True
 
         try:
             window.events.closing += _on_closing
         except Exception:
-            pass
+            log.exception("Nepodarilo sa naviazať zavretie okna.")
         # Ikona okna = naše N1GHT logo (static/icon-512.png,
-        # v exe balíku cez PyInstaller datas).
+        # v exe balíku cez PyInstaller datas). Podporu parametra
+        # icon zisťujeme zo signatúry: odchytávať TypeError okolo
+        # celej GUI slučky a volať start() druhýkrát môže spôsobiť,
+        # že druhý štart sa okamžite vráti a appka potichu skončí.
         icon = _icon_path()
-        try:
-            webview.start(icon=str(icon)) if icon else webview.start()
-        except TypeError:
-            webview.start()
+        kwargs = {}
+        if icon:
+            try:
+                if "icon" in inspect.signature(webview.start).parameters:
+                    kwargs["icon"] = str(icon)
+            except (TypeError, ValueError):
+                pass
+        started = time.monotonic()
+        webview.start(**kwargs)
+        elapsed = time.monotonic() - started
+        log.info("Natívne okno skončilo po %.1f s (úmyselné "
+                 "ukončenie: %s).", elapsed, _intentional_quit)
+        if elapsed < _MIN_WINDOW_SECONDS and not _intentional_quit:
+            log.error("Natívne okno sa zavrelo hneď po štarte, "
+                      "dashboard otvorím v prehliadači a bot "
+                      "zostáva bežať.")
+            return False
         return True
     except Exception:
         log.exception("Natívne okno zlyhalo, skúsim prehliadač.")
@@ -115,6 +152,8 @@ def _icon_path() -> Path | None:
 
 def close_window() -> None:
     """Zavrie natívne okno (po aktualizácii, aby proces skončil)."""
+    global _intentional_quit
+    _intentional_quit = True
     try:
         import webview
         for window in list(webview.windows):

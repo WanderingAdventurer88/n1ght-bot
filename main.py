@@ -66,6 +66,15 @@ def main() -> None:
         os.environ["N1GHT_SERVER_MODE"] = "1"
     _setup_logging()
     log = logging.getLogger("n1ght-stream-bot")
+
+    def _log_uncaught(exc_type, exc, tb):
+        log.critical("Neošetrená chyba, appka končí.",
+                     exc_info=(exc_type, exc, tb))
+    sys.excepthook = _log_uncaught
+    threading.excepthook = lambda args: log.critical(
+        "Neošetrená chyba vo vlákne %s.",
+        args.thread.name if args.thread else "?",
+        exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
     from n1ght_stream_bot import __version__, auth, desktop, secrets_store, updater
     from n1ght_stream_bot.config import app_dir, server_mode
     secrets_store.load_into_environ()
@@ -116,13 +125,25 @@ def main() -> None:
             from n1ght_stream_bot.config import load_config
             app_cfg = load_config().get("app") or {}
             server = serve_in_thread(bot, port=port)
+            # Počkaj, kým dashboard reálne počúva, nech okno
+            # neotvára ešte nenabehnutý server.
+            for _ in range(50):
+                if _already_running(port):
+                    break
+                threading.Event().wait(0.1)
+            else:
+                log.error("Dashboard na porte %s nenabehol.", port)
             if not desktop.open_window(
                     f"http://127.0.0.1:{port}",
                     minimize_to_tray=app_cfg.get(
                         "minimize_to_tray", True) is not False):
+                log.info("Dashboard beží v prehliadači na "
+                         "http://127.0.0.1:%s, bot zostáva bežať.",
+                         port)
                 webbrowser.open(f"http://127.0.0.1:{port}")
                 server.serve_forever()
             else:
+                log.info("Okno appky zavreté, vypínam bota.")
                 server.shutdown()
     finally:
         bot.shutdown()  # widgety (Spotify) a tunel skončia s botom

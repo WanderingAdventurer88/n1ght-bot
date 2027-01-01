@@ -57,3 +57,60 @@ class AppSettingsTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class _FakeEvent:
+    def __init__(self):
+        self.handlers = []
+    def __iadd__(self, handler):
+        self.handlers.append(handler)
+        return self
+
+
+class _FakeWindow:
+    def __init__(self):
+        self.events = type("E", (), {"closing": _FakeEvent()})()
+        self.hidden = False
+    def hide(self):
+        self.hidden = True
+    def show(self):
+        self.hidden = False
+    def destroy(self):
+        pass
+
+
+def _fake_webview(start):
+    window = _FakeWindow()
+    module = type("W", (), {})()
+    module.create_window = lambda *a, **k: window
+    module.start = start
+    module.windows = [window]
+    return module, window
+
+
+class DesktopWindowTests(unittest.TestCase):
+    def test_window_returning_immediately_falls_back(self):
+        # Regresia 1.1.0: GUI slučka sa vrátila hneď po štarte,
+        # open_window to bralo ako zavretie a celý proces skončil
+        # bez okna, tray aj servera.
+        module, _ = _fake_webview(lambda **k: None)
+        with mock.patch.dict("sys.modules", {"webview": module}):
+            self.assertFalse(desktop.open_window("http://x"))
+
+    def test_window_open_long_enough_is_normal_close(self):
+        module, _ = _fake_webview(lambda **k: None)
+        with mock.patch.dict("sys.modules", {"webview": module}), \
+                mock.patch.object(desktop, "_MIN_WINDOW_SECONDS", 0):
+            self.assertTrue(desktop.open_window("http://x"))
+
+    def test_tray_failure_keeps_window_open(self):
+        module, window = _fake_webview(lambda **k: None)
+        with mock.patch.dict("sys.modules", {"webview": module}), \
+                mock.patch.object(desktop, "_MIN_WINDOW_SECONDS", 0), \
+                mock.patch.object(desktop, "_start_tray",
+                                  return_value=False):
+            self.assertTrue(desktop.open_window(
+                "http://x", minimize_to_tray=True))
+            closing = window.events.closing.handlers[0]
+            self.assertFalse(closing())  # X okno nezavrie, nezmizne
+            self.assertFalse(window.hidden)

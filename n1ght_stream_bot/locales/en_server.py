@@ -14,6 +14,15 @@ TRANSLATIONS: dict[str, str] = {
     "🛠️ Opravené": "🛠️ Fixed",
     "🔄 Zmenené": "🔄 Changed",
     "🗑️ Odstránené": "🗑️ Removed",
+    # 1.1.1
+    "Štart appky na Windowse: ak sa natívne okno zavrie "
+    "hneď po štarte, dashboard sa otvorí v prehliadači "
+    "a bot zostáva bežať, namiesto tichého vypnutia. "
+    "Chyby pri štarte sa zapisujú do logu.":
+        "App startup on Windows: if the native window closes "
+        "right after starting, the dashboard opens in the browser "
+        "and the bot keeps running instead of silently quitting. "
+        "Startup errors are written to the log.",
     # 1.1.0
     "Nastavenia aplikácie v Setupe: upozornenia na "
     "aktualizáciu zapnúť/vypnúť, pri zavretí okna (X) "

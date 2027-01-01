@@ -515,6 +515,7 @@ Len nové a zmenené v tejto verzii:
 ### 🛠️ Opravené
 
 - Aktualizácia appky: pomocný skript teraz počká, kým sa stará appka úplne vypne, až potom nahradí súbor a novú verziu sám znova spustí.
+- Štart appky na Windowse: ak sa natívne okno zavrie hneď po štarte, dashboard sa otvorí v prehliadači a bot zostáva bežať, namiesto tichého vypnutia. Chyby pri štarte sa zapisujú do logu.
 
 ## Patch notes 1.1.0
 
