@@ -118,12 +118,17 @@ def _oauth_result_page(ok: bool, message: str) -> bytes:
     color = "#22c55e" if ok else "#e11d48"
     title = i18n.t("Pripojené ✅" if ok else "Nepodarilo sa ❌", language)
     message = i18n.translate_message(message, language)
-    back = i18n.t("Späť do aplikácie N1GHT Bot", language)
+    back = i18n.t("O krok späť", language)
+    home = i18n.t("Domov na hlavnú obrazovku", language)
     return f"""<!doctype html><html lang="{language}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>N1GHT Bot</title></head>
 <body style="background:#0a0a0c;color:#f2f2f5;font-family:system-ui;text-align:center;padding:60px 20px">
 <h1 style="color:{color}">{title}</h1><p>{message}</p>
-<p><a href="/" style="color:#e11d48">{back}</a></p>
+<p style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:28px">
+<a href="/#setup" style="background:#e11d48;color:#fff;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:10px">\u2190 {back}</a>
+<a href="/#prehlad" style="border:1px solid #2a2a33;color:#f2f2f5;text-decoration:none;font-weight:700;padding:13px 20px;border-radius:10px">\u2302 {home}</a>
+</p>
 </body></html>""".encode()
 
 

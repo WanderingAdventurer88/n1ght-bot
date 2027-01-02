@@ -20,6 +20,15 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.7.6",
+        "added": [
+            "Navigačné šípky hore v aplikácii: o krok späť, o krok dopredu a domov na hlavnú obrazovku Prehľad. Fungujú aj po návrate z prihlasovania na Twitch a ostatné platformy.",
+        ],
+        "fixed": [],
+        "changed": [],
+        "removed": [],
+    },
+    {
         "version": "1.7.5",
         "added": [],
         "fixed": [
