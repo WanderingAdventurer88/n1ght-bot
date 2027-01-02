@@ -2,6 +2,12 @@
 
 História zmien N1GHT Bot. Novinky nájdeš aj v appke v Nastaveniach v karte Čo je nové a vo vydaniach na GitHube.
 
+## 1.7.3
+
+### 🔄 Zmenené
+
+- Ikona aplikácie je čisto N1GHT logo bez pozadia: priehľadná v exe, tray pri hodinách, okne aj dashboarde.
+
 ## 1.7.2
 
 ### ✨ Pridané

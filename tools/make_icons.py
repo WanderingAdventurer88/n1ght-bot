@@ -30,12 +30,8 @@ def _font(size: int):
 
 
 def logo(size: int) -> Image.Image:
-    """Naše N1GHT logo na tmavom pozadí (ikona appky)."""
-    img = Image.new("RGBA", (size, size), BLACK)
-    draw = ImageDraw.Draw(img)
-    # Jemná červená žiara dole ako v N1GHT farbách.
-    draw.ellipse([-size * 0.3, size * 0.78, size * 1.3, size * 1.6],
-                  fill=(70, 6, 22, 255))
+    """Čisto naše N1GHT logo bez pozadia (priehľadná ikona appky)."""
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     src = Image.open(io.BytesIO(
         base64.b64decode(LOGO_PNG_B64))).convert("RGBA")
     pad = int(size * 0.06)

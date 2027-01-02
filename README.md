@@ -539,17 +539,12 @@ python -m unittest discover -s tests
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
 
-## Patch notes 1.7.2
+## Patch notes 1.7.3
 
 Len nové a zmenené v tejto verzii:
 
-### ✨ Pridané
+### 🔄 Zmenené
 
-- Tlačidlo Ukončiť aplikáciu v Nastaveniach, appku vieš vypnúť aj odtiaľ.
-
-### 🛠️ Opravené
-
-- Tray ikona pri hodinách naozaj funguje: je viditeľná od štartu appky, klik ju otvorí a pravý klik má Otvoriť a Ukončiť. X okno schová do tray a bot beží na pozadí, už sa nestane, že appka ostane na lište a vypnúť ide len cez Správcu úloh.
-- Autostart po prihlásení do Windows: appka si pri štarte sama opraví cestu v registri, ak si exe presunul alebo aktualizoval, a po zapnutí PC sa ukáže ikona pri hodinách, z ktorej appku otvoríš aj ukončíš.
+- Ikona aplikácie je čisto N1GHT logo bez pozadia: priehľadná v exe, tray pri hodinách, okne aj dashboarde.
 
 Celá história zmien: [CHANGELOG.md](CHANGELOG.md) a [vydania na GitHube](https://github.com/WanderingAdventurer88/n1ght-bot/releases). Chyby hlás cez [GitHub issues](https://github.com/WanderingAdventurer88/n1ght-bot/issues/new).

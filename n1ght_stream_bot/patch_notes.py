@@ -20,6 +20,15 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.7.3",
+        "added": [],
+        "fixed": [],
+        "changed": [
+            "Ikona aplikácie je čisto N1GHT logo bez pozadia: priehľadná v exe, tray pri hodinách, okne aj dashboarde.",
+        ],
+        "removed": [],
+    },
+    {
         "version": "1.7.2",
         "added": [
             "Tlačidlo Ukončiť aplikáciu v Nastaveniach, appku vieš vypnúť aj odtiaľ.",
