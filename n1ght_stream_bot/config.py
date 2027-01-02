@@ -100,11 +100,12 @@ DEFAULT_CONFIG: dict = {
     "bot_name": "N1GHT Bot",
     # Stav appky: pre ktorú verziu už používateľ videl okno
     # „Čo je nové“ (patch notes). Prázdne = ešte žiadnu.
-    # Jazyk dashboardu (sk/en) a jazyk správ bota do chatu
-    # (same = ako appka, alebo sk/en samostatne). Predvolene
-    # slovenčina, aby sa existujúcim používateľom nič nezmenilo.
+    # Jazyk dashboardu a jazyk správ bota do chatu (same = ako
+    # appka). Čerstvo stiahnutá appka štartuje v angličtine,
+    # pri inštalácii si používateľ jazyk vyberie s vlajkami;
+    # uložená voľba existujúceho používateľa sa nemení.
     "app": {"seen_patch_notes_version": "",
-            "language": "sk", "bot_language": "same",
+            "language": "en", "bot_language": "same",
             "theme": "moderny", "accent_color": "", "layout": "sidebar",
             # Vlastné pozadie: none | gradient (dve farby) | image
             # (lokálny súbor z priečinka backgrounds alebo https URL

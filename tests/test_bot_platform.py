@@ -14,6 +14,7 @@ def make_bot():
     from n1ght_stream_bot.config import DEFAULT_CONFIG
     import copy
     bot.config = copy.deepcopy(DEFAULT_CONFIG)
+    bot.config["app"]["language"] = "sk"
     bot.logs = deque(maxlen=200)
     bot.adapters = {}
     bot.interactive = mock.Mock()

@@ -416,7 +416,8 @@ class DashboardYouTubeTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.api = FakeYouTubeApi()
-        self.config = {"youtube_module": {"enabled": True}}
+        self.config = {"app": {"language": "sk"},
+                       "youtube_module": {"enabled": True}}
         module = YouTubeModule(
             config_provider=lambda: self.config,
             request=self.api,

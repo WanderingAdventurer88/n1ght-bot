@@ -76,7 +76,7 @@ class MobileControlTest(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
         patcher = mock.patch("n1ght_stream_bot.dashboard.load_config",
-                             return_value={})
+                             return_value={"app": {"language": "sk"}})
         patcher.start()
         self.addCleanup(patcher.stop)
         self.bot = FakeBot()

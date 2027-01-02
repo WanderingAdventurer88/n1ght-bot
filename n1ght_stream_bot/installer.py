@@ -13,6 +13,7 @@ Stiahnutý exe je zároveň inštalátor aj portable verzia:
 """
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
@@ -298,7 +299,75 @@ def register_uninstall(folder: Path, version: str,
         pass
 
 
-def install_to(folder: Path, version: str = "") -> Path:
+# Jazyky inštalátora: angličtina prvá a predvolená, s vlajkami.
+# Čerstvo stiahnutá appka štartuje v angličtine, tu si používateľ
+# pri inštalácii vyberie svoj jazyk.
+INSTALL_LANGUAGES: tuple[tuple[str, str], ...] = (
+    ("en", "🇬🇧 English"),
+    ("sk", "🇸🇰 Slovenčina"),
+    ("cs", "🇨🇿 Čeština"),
+    ("de", "🇩🇪 Deutsch"),
+    ("pl", "🇵🇱 Polski"),
+    ("hu", "🇭🇺 Magyar"),
+    ("es", "🇪🇸 Español"),
+    ("fr", "🇫🇷 Français"),
+)
+
+
+def write_language_choice(folder: Path, language: str) -> None:
+    """Ulož zvolený jazyk do config.json v priečinku appky.
+
+    Existujúci config sa len doplní o app.language, ostatné
+    nastavenia a tokeny sa nedotýkajú.
+    """
+    codes = {code for code, _ in INSTALL_LANGUAGES}
+    language = language if language in codes else "en"
+    path = Path(folder) / "config.json"
+    data: dict = {}
+    try:
+        loaded = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(loaded, dict):
+            data = loaded
+    except (OSError, ValueError):
+        data = {}
+    app = data.get("app")
+    if not isinstance(app, dict):
+        app = {}
+        data["app"] = app
+    app["language"] = language
+    try:
+        path.write_text(json.dumps(data, ensure_ascii=False,
+                                   indent=2), encoding="utf-8")
+    except OSError:
+        log.exception("Jazyk %s sa nepodarilo uložiť do %s.",
+                      language, path)
+
+
+def ask_language() -> str:
+    """Okno výberu jazyka s vlajkami, angličtina prvá/predvolená."""
+    try:
+        import tkinter as tk
+    except Exception:
+        return "en"
+    root = tk.Tk()
+    root.title("N1GHT Bot – Language / Jazyk")
+    root.resizable(False, False)
+    choice = tk.StringVar(value="en")
+    tk.Label(root, text="Choose your language / Vyber si jazyk",
+             font=("Segoe UI", 12, "bold")).pack(
+                 padx=24, pady=(18, 10))
+    for code, label in INSTALL_LANGUAGES:
+        tk.Radiobutton(root, text=label, value=code,
+                       variable=choice, font=("Segoe UI", 12),
+                       anchor="w").pack(fill="x", padx=36, pady=2)
+    tk.Button(root, text="OK", width=16,
+              command=root.destroy).pack(padx=24, pady=16)
+    root.mainloop()
+    return choice.get() or "en"
+
+
+def install_to(folder: Path, version: str = "",
+               language: str = "en") -> Path:
     """Nainštaluje exe do priečinka, vráti cestu k nainštalovanému exe."""
     folder = Path(folder)
     if folder.name != APP_NAME:
@@ -314,6 +383,7 @@ def install_to(folder: Path, version: str = "") -> Path:
     if source != target.resolve():
         shutil.copy2(source, target)
     (folder / MARKER).write_text(version, encoding="utf-8")
+    write_language_choice(folder, language)
     write_uninstaller(folder)
     # Verziovaná ICO vedľa exe: zástupcovia na ploche, v Štarte aj
     # pripnutý taskbar dostanú novú cestu ikony, takže Windows
@@ -332,25 +402,38 @@ def ask_and_install(version: str = "") -> bool:
         from tkinter import filedialog, messagebox
     except Exception:
         return False
+    language = ask_language()
     root = tk.Tk()
     root.withdraw()
-    proceed = messagebox.askyesno(
-        "Inštalácia N1GHT Bot",
-        "Vitaj v N1GHT Bot!\n\nChceš appku nainštalovať? "
-        "Vyberieš si disk a priečinok (napríklad C alebo D), "
-        "vytvorí sa priečinok N1GHT Bot a ikonka na ploche.\n\n"
-        "Nie = spustiť len portable, bez inštalácie.")
+    if language == "sk":
+        title = "Inštalácia N1GHT Bot"
+        text = ("Vitaj v N1GHT Bot!\n\nChceš appku nainštalovať? "
+                "Vyberieš si disk a priečinok (napríklad C alebo D), "
+                "vytvorí sa priečinok N1GHT Bot a ikonka na ploche.\n\n"
+                "Nie = spustiť len portable, bez inštalácie.")
+        folder_title = "Kam nainštalovať N1GHT Bot? Vyber disk/priečinok"
+    else:
+        title = "Install N1GHT Bot"
+        text = ("Welcome to N1GHT Bot!\n\nDo you want to install "
+                "the app? You choose a drive and folder (for "
+                "example C or D), a N1GHT Bot folder and a desktop "
+                "icon will be created.\n\n"
+                "No = run portable only, without installing.")
+        folder_title = "Where to install N1GHT Bot? Choose a drive/folder"
+    proceed = messagebox.askyesno(title, text)
     if not proceed:
+        # Portable: jazyk si appka zapamätá vedľa exe.
+        write_language_choice(exe_path().parent, language)
         root.destroy()
         return False
     chosen = filedialog.askdirectory(
-        title="Kam nainštalovať N1GHT Bot? Vyber disk/priečinok",
+        title=folder_title,
         initialdir=str(default_install_dir().parent))
     root.destroy()
     if not chosen:
         return False
     try:
-        target = install_to(Path(chosen), version)
+        target = install_to(Path(chosen), version, language)
     except OSError as exc:
         root2 = tk.Tk(); root2.withdraw()
         messagebox.showerror(

@@ -181,3 +181,75 @@ class ApplyFallbackTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn("najnovšiu verziu", message)
         self.assertEqual(updater.status()["last_error"], message)
+
+
+class SmokeTestTests(unittest.TestCase):
+    """Regresia 2.1.2027: po aktualizácii na 1.7.6 vyskočilo
+    Failed to load Python DLL ...\\_MEI...\\python312.dll a appka
+    sa nezapla. Nová verzia sa musí overiť pred výmenou a
+    pomocník musí zaseknutý štart ukončiť, skúsiť znova a
+    nakoniec vrátiť zálohu."""
+
+    def test_smoke_test_success_and_retry(self):
+        import subprocess as sp
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        calls = []
+
+        def fake_run(*args, **kwargs):
+            calls.append((args, kwargs))
+            if len(calls) == 1:
+                raise sp.TimeoutExpired(cmd=args[0], timeout=90)
+            return sp.CompletedProcess(
+                args[0], 0, stdout=b"N1GHT Bot 9.9.9 smoke OK\n")
+
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "N1GHT-Bot.exe"
+            exe.write_bytes(b"MZ")
+            with mock.patch.object(updater.subprocess, "run",
+                                   side_effect=fake_run), \
+                    mock.patch.object(updater.time, "sleep"):
+                ok, detail = updater._smoke_test_new_exe(exe)
+        self.assertTrue(ok)
+        self.assertIn("smoke OK", detail)
+        self.assertEqual(len(calls), 2)
+        # Rozbaľovanie mimo systémového Temp.
+        env = calls[0][1]["env"]
+        self.assertTrue(env["TMP"].endswith("runtime"))
+        self.assertEqual(env["TMP"], env["TEMP"])
+
+    def test_smoke_test_failure_after_attempts(self):
+        import subprocess as sp
+        import tempfile
+        from pathlib import Path
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            exe = Path(d) / "N1GHT-Bot.exe"
+            exe.write_bytes(b"MZ")
+            bad = sp.CompletedProcess(
+                [str(exe)], 1, stdout=b"Failed to load Python DLL")
+            with mock.patch.object(updater.subprocess, "run",
+                                   return_value=bad), \
+                    mock.patch.object(updater.time, "sleep"):
+                ok, detail = updater._smoke_test_new_exe(
+                    exe, attempts=2)
+        self.assertFalse(ok)
+        self.assertIn("kód 1", detail)
+
+    def test_helper_retries_and_restores_backup(self):
+        ps = updater._PS_APPLY
+        self.assertIn("$env:TMP = $runtimeDir", ps)
+        self.assertIn("Relaunch attempt $attempt of 3", ps)
+        self.assertIn("Stop-AppProcesses", ps)
+        self.assertIn("New version failed to start, "
+                      "restoring backup exe", ps)
+        self.assertIn("previous version restored", ps)
+
+    def test_main_has_smoke_test_mode(self):
+        from pathlib import Path
+        main = (Path(__file__).resolve().parent.parent
+                / "main.py").read_text(encoding="utf-8")
+        self.assertIn('"--smoke-test"', main)
+        self.assertIn("smoke OK", main)
+

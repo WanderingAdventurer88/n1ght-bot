@@ -68,6 +68,11 @@ class DashboardAuthTest(unittest.TestCase):
         patcher = mock.patch("n1ght_stream_bot.dashboard.save_config")
         patcher.start()
         self.addCleanup(patcher.stop)
+        patcher = mock.patch(
+            "n1ght_stream_bot.dashboard.load_config",
+            return_value={"app": {"language": "sk"}})
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.bot = FakeBot()
         self.port = free_port()
         self.server = ThreadingHTTPServer(("127.0.0.1", self.port),

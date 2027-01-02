@@ -62,6 +62,14 @@ def _already_running(port: int) -> bool:
 
 
 def main() -> None:
+    if "--smoke-test" in sys.argv or "--version" in sys.argv:
+        # Len overenie, ze exe nastartuje (PyInstaller bootloader
+        # rozbali a nacita python DLL) - aktualizator takto testuje
+        # stiahnutu novu verziu este pred vymenou starej. Ziadne
+        # okno, server ani zapisy na disk.
+        from n1ght_stream_bot import __version__
+        print(f"N1GHT Bot {__version__} smoke OK")
+        return
     if "--server" in sys.argv:
         os.environ["N1GHT_SERVER_MODE"] = "1"
     _setup_logging()

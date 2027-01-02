@@ -25,6 +25,7 @@ from n1ght_stream_bot.sound_alerts import SoundAlertManager
 
 def make_config(**overrides):
     cfg = copy.deepcopy(config_mod.DEFAULT_CONFIG)
+    cfg["app"]["language"] = "sk"
     for key, value in overrides.items():
         cfg[key] = value
     return cfg

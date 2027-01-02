@@ -41,7 +41,6 @@ class LayoutThemeTest(unittest.TestCase):
             self.assertEqual(dashboard.normalize_theme(theme), theme)
             self.assertIn(f'html[data-theme="{theme}"]', INDEX)
             self.assertIn(f'data-theme-option="{theme}"', INDEX)
-            self.assertIn(f'value="{theme}"', INDEX)
         self.assertEqual(len(dashboard.THEMES), 10)
         self.assertIn('data-layout-option="kompaktne"', INDEX)
         self.assertIn('html[data-layout="kompaktne"]', INDEX)

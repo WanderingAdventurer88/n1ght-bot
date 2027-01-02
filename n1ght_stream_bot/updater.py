@@ -228,6 +228,64 @@ def _is_windows_exe(path: Path) -> bool:
         return False
 
 
+def _smoke_test_new_exe(path: Path, attempts: int = 3) -> tuple[bool, str]:
+    """Spustí stiahnuté exe v režime --smoke-test ešte pred výmenou.
+
+    PyInstaller onefile sa pri štarte rozbaľuje do dočasného
+    priečinka _MEI a odtiaľ načítava python312.dll. Keď rozbalenie
+    zlyhá (antivírus, zamknutý/zaseknutý Temp, neúplná extrakcia),
+    bootloader ukáže „Failed to load Python DLL ... _MEI...\\
+    python312.dll“ a appka sa nezapne (hlásené 2.1.2027 po
+    aktualizácii na 1.7.6). Smoke test to odhalí ešte kým stará
+    verzia beží: nová sa vymení, až keď na tomto PC naozaj
+    naštartuje. Pri zlyhaní sa skúša znova, extrakcia do nového
+    _MEI priečinka často na druhý pokus prejde.
+    """
+    runtime_dir = path.parent / "runtime"
+    try:
+        runtime_dir.mkdir(exist_ok=True)
+    except OSError:
+        runtime_dir = path.parent
+    env = dict(os.environ)
+    # Rozbaľovanie mimo systémového Temp: ten môže čistiť iný
+    # program alebo antivírus práve počas extrakcie DLL.
+    env["TMP"] = str(runtime_dir)
+    env["TEMP"] = str(runtime_dir)
+    last_detail = ""
+    for attempt in range(1, attempts + 1):
+        try:
+            result = subprocess.run(
+                [str(path), "--smoke-test"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                timeout=90,
+                env=env,
+                creationflags=getattr(
+                    subprocess, "CREATE_NO_WINDOW", 0))
+            output = (result.stdout or b"").decode(
+                "utf-8", "replace").strip()
+            if result.returncode == 0 and "smoke OK" in output:
+                log.info("Smoke test novej verzie OK "
+                         "(pokus %s): %s", attempt, output)
+                return True, output
+            last_detail = (f"kód {result.returncode}"
+                           + (f": {output}" if output else ""))
+        except subprocess.TimeoutExpired:
+            # Chybové okno bootloadera (Failed to load Python
+            # DLL) čaká na OK donekonečna; timeout proces
+            # ukončí a ďalší pokus rozbalí do nového _MEI.
+            last_detail = "nová verzia sa zasekla pri štarte"
+        except OSError as exc:
+            last_detail = str(exc)
+        log.warning("Smoke test novej verzie zlyhal "
+                    "(pokus %s/%s): %s",
+                    attempt, attempts, last_detail)
+        if attempt < attempts:
+            time.sleep(3)
+    return False, last_detail
+
+
 def _powershell_path() -> str:
     system_root = os.environ.get("SystemRoot", r"C:\Windows")
     candidate = (Path(system_root) / "System32" /
@@ -335,34 +393,81 @@ while ((Get-Date) -lt $deadline -and (Test-PortListening)) {
     Log "Waiting for port $Port to free up"
     Start-Sleep -Milliseconds 500
 }
-$relaunched = $false
-for ($attempt = 1; $attempt -le 2 -and -not $relaunched; $attempt++) {
+# Rozbalovanie onefile exe mimo systemoveho Temp: Temp moze
+# cistit iny program/antivirus prave pocas extrakcie a bootloader
+# potom nenacita python312.dll z _MEI priecinka (hlasene
+# 2.1.2027: Failed to load Python DLL ...\_MEI...\python312.dll).
+$runtimeDir = Join-Path (Split-Path $NewExe) 'runtime'
+try { New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null } catch {}
+$env:TMP = $runtimeDir
+$env:TEMP = $runtimeDir
+# Chvila po vymene exe, nech antivirus stihne preskenovat novy
+# subor skor, nez sa z neho zacne rozbalovat.
+Start-Sleep -Seconds 2
+function Start-AppAndWait {
+    param([int]$WaitSeconds = 45)
     try {
         Start-Process -FilePath $TargetExe -ArgumentList '--no-install' -WorkingDirectory (Split-Path $TargetExe)
-        Log "App relaunched (attempt $attempt)"
+        Log "App relaunched"
     } catch {
-        Log "Relaunch attempt $attempt failed: $($_.Exception.Message)"
-        Start-Sleep -Seconds 2
-        continue
+        Log "Relaunch failed: $($_.Exception.Message)"
+        return $false
     }
-    $deadline = (Get-Date).AddSeconds(45)
+    $deadline = (Get-Date).AddSeconds($WaitSeconds)
     while ((Get-Date) -lt $deadline) {
-        if (Test-PortListening) { $relaunched = $true; break }
+        if (Test-PortListening) { return $true }
         Start-Sleep -Milliseconds 500
     }
-    if (-not $relaunched -and (Get-AppProcesses).Count -gt 0) {
-        # Proces bezi, len dashboard este nenabehol - nespustaj
-        # druhu kopiu, len pockaj dlhsie.
-        Log "App process running but port $Port not listening yet, waiting more"
-        $deadline = (Get-Date).AddSeconds(45)
-        while ((Get-Date) -lt $deadline) {
-            if (Test-PortListening) { $relaunched = $true; break }
-            Start-Sleep -Milliseconds 500
-        }
-    }
-    if (-not $relaunched) { Log "Relaunch attempt $attempt did not come up on port $Port" }
+    return (Test-PortListening)
 }
-if ($relaunched) {
+function Stop-AppProcesses {
+    foreach ($proc in (Get-AppProcesses)) {
+        Log "Force-stopping stuck app process $($proc.Id)"
+        try { Stop-Process -Id $proc.Id -Force -ErrorAction Stop } catch { Log "Stop-Process $($proc.Id): $($_.Exception.Message)" }
+    }
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline) {
+        if ((Get-AppProcesses).Count -eq 0) { break }
+        Start-Sleep -Milliseconds 500
+    }
+}
+$relaunched = $false
+$restoredBackup = $false
+for ($attempt = 1; $attempt -le 3 -and -not $relaunched; $attempt++) {
+    Log "Relaunch attempt $attempt of 3"
+    $relaunched = Start-AppAndWait -WaitSeconds 45
+    if (-not $relaunched) {
+        # Proces moze visiet na chybovom okne bootloadera
+        # (Failed to load Python DLL) a dashboard nikdy
+        # nenabehne. Nechaj ho bezat a dalsi pokus by len
+        # pridal druhu kopiu a druhe chybove okno; namiesto
+        # toho ho ukonci a skus cisty start s novou extrakciou.
+        Log "Relaunch attempt $attempt did not come up on port $Port, stopping stuck processes before retry"
+        Stop-AppProcesses
+        Start-Sleep -Seconds 2
+    }
+}
+if (-not $relaunched -and $swapped -and (Test-Path $backup)) {
+    # Nova verzia na tomto PC opakovane nestartuje: vrat zalohu,
+    # nech pouzivatel nezostane bez appky, a zapni staru verziu.
+    Log "New version failed to start, restoring backup exe"
+    Stop-AppProcesses
+    try {
+        $failed = "$TargetExe.failed"
+        if (Test-Path $failed) { Remove-Item $failed -Force -ErrorAction Stop }
+        if (Test-Path $TargetExe) { Move-Item $TargetExe $failed -Force -ErrorAction Stop }
+        Move-Item $backup $TargetExe -Force -ErrorAction Stop
+        Log "Backup exe restored, relaunching previous version"
+        $relaunched = Start-AppAndWait -WaitSeconds 45
+        $restoredBackup = $relaunched
+        if ($relaunched) { Log "Previous version is running again after failed update" }
+    } catch {
+        Log "Restore after failed relaunch failed: $($_.Exception.Message)"
+    }
+}
+if ($restoredBackup) {
+    Log "Update finished $Marker, WARNING: new version did not start, previous version restored and running"
+} elseif ($relaunched) {
     Log "Update finished $Marker, new version is running"
 } else {
     Log "Update finished $Marker, WARNING: app did not come up, start it manually"
@@ -465,6 +570,18 @@ def apply_update() -> tuple[bool, str]:
                 "Stiahnutý súbor nemá očakávanú veľkosť, "
                 "aktualizáciu som zrušil. Stará verzia "
                 "beží ďalej.")
+        with _lock:
+            _state["progress"] = "Overujem, že nová verzia naštartuje…"
+        smoke_ok, smoke_detail = _smoke_test_new_exe(new_exe)
+        if not smoke_ok:
+            return fail(
+                "Aktualizáciu som zrušil: stiahnutá nová verzia "
+                f"na tomto PC nenaštartovala ({smoke_detail}). "
+                "Stará verzia beží ďalej. Skontroluj, či "
+                "antivírus nedal N1GHT-Bot.exe do karantény, "
+                "a skús aktualizáciu znova, prípadne stiahni "
+                "exe ručne z GitHubu a prepíš ním exe "
+                "v priečinku bota.")
         script = tmp_dir / "apply-update.ps1"
         # utf-8-sig: PowerShell 5.1 bez BOM číta skript ako ANSI.
         script.write_text(_PS_APPLY, encoding="utf-8-sig")

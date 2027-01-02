@@ -20,6 +20,16 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.7.7",
+        "added": [],
+        "fixed": [
+            "Aktualizácia: stiahnutá nová verzia sa pred výmenou overí smoke testom, či na tomto PC naozaj naštartuje, rozbaľuje sa mimo systémového Temp a keď štart novej verzie zlyhá (napríklad Failed to load Python DLL), pomocník skúsi čistý štart znova a nakoniec vráti a zapne predchádzajúcu verziu, aby si nezostal bez appky.",
+            "Horná lišta je čistejšia: text o ovládaní pre Kick, Twitch a YouTube aj výber témy z nej zmizli (téma sa nastavuje v Nastaveniach) a jazyk s vlajkami je vpravo. Angličtina je prvý a predvolený jazyk čerstvo stiahnutej appky a pri inštalácii si jazyk vyberieš.",
+        ],
+        "changed": [],
+        "removed": [],
+    },
+    {
         "version": "1.7.6",
         "added": [
             "Navigačné šípky hore v aplikácii: o krok späť, o krok dopredu a domov na hlavnú obrazovku Prehľad. Fungujú aj po návrate z prihlasovania na Twitch a ostatné platformy.",

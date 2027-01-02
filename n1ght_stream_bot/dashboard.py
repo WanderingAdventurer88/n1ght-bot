@@ -43,7 +43,7 @@ _NO_TRANSLATE_PATHS = {"/api/config", "/api/status", "/api/outro/state",
 
 
 def _translate_payload(data, language: str):
-    if language == i18n.DEFAULT_LANGUAGE:
+    if language == i18n.SOURCE_LANGUAGE:
         return data
     if isinstance(data, dict):
         return {key: (i18n.translate_message(value, language)

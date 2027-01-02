@@ -539,12 +539,13 @@ python -m unittest discover -s tests
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
 
-## Patch notes 1.7.6
+## Patch notes 1.7.7
 
 Len nové a zmenené v tejto verzii:
 
-### ✨ Pridané
+### 🛠️ Opravené
 
-- Navigačné šípky hore v aplikácii: o krok späť, o krok dopredu a domov na hlavnú obrazovku Prehľad. Fungujú aj po návrate z prihlasovania na Twitch a ostatné platformy.
+- Aktualizácia: stiahnutá nová verzia sa pred výmenou overí smoke testom, či na tomto PC naozaj naštartuje, rozbaľuje sa mimo systémového Temp a keď štart novej verzie zlyhá (napríklad Failed to load Python DLL), pomocník skúsi čistý štart znova a nakoniec vráti a zapne predchádzajúcu verziu, aby si nezostal bez appky.
+- Horná lišta je čistejšia: text o ovládaní pre Kick, Twitch a YouTube aj výber témy z nej zmizli (téma sa nastavuje v Nastaveniach) a jazyk s vlajkami je vpravo. Angličtina je prvý a predvolený jazyk čerstvo stiahnutej appky a pri inštalácii si jazyk vyberieš.
 
 Celá história zmien: [CHANGELOG.md](CHANGELOG.md) a [vydania na GitHube](https://github.com/WanderingAdventurer88/n1ght-bot/releases). Chyby hlás cez [GitHub issues](https://github.com/WanderingAdventurer88/n1ght-bot/issues/new).

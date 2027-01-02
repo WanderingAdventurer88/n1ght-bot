@@ -34,8 +34,9 @@ class ThemeTests(unittest.TestCase):
         self.assertIn(b'__N1GHT_THEME__="neon"', html)
 
     def test_dashboard_has_switcher_and_themes(self):
+        # Témy sú len v Nastaveniach, nie v hornej lište.
+        self.assertNotIn("theme-select", INDEX)
         for theme in dashboard.THEMES:
-            self.assertIn(f'value="{theme}"', INDEX)
             self.assertIn(f'data-theme-option="{theme}"', INDEX)
         for theme in ("neon", "minimal", "kokpit"):
             self.assertIn(f'html[data-theme="{theme}"]', INDEX)

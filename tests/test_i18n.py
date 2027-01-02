@@ -14,12 +14,21 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 class LanguageConfigTest(unittest.TestCase):
-    def test_default_is_slovak(self):
-        self.assertEqual(i18n.ui_language(DEFAULT_CONFIG), "sk")
-        self.assertEqual(i18n.bot_language(DEFAULT_CONFIG), "sk")
-        self.assertEqual(i18n.ui_language({}), "sk")
+    def test_default_is_english(self):
+        # Čerstvo stiahnutá appka štartuje v angličtine,
+        # angličtina je prvá v zozname s vlajkami.
+        self.assertEqual(i18n.ui_language(DEFAULT_CONFIG), "en")
+        self.assertEqual(i18n.bot_language(DEFAULT_CONFIG), "en")
+        self.assertEqual(i18n.ui_language({}), "en")
         self.assertEqual(i18n.normalize("fr"), "fr")
-        self.assertEqual(i18n.normalize("xx"), "sk")
+        self.assertEqual(i18n.normalize("xx"), "en")
+        self.assertEqual(list(i18n.LANGUAGES)[0], "en")
+        self.assertIn("🇬🇧", i18n.LANGUAGES["en"])
+        self.assertIn("🇸🇰", i18n.LANGUAGES["sk"])
+        # Zdrojový jazyk textov ostáva slovenčina.
+        self.assertEqual(i18n.SOURCE_LANGUAGE, "sk")
+        self.assertEqual(i18n.t("Prehľad", "sk"), "Prehľad")
+        self.assertEqual(i18n.t("Prehľad", "en"), "Overview")
         self.assertEqual(i18n.normalize("en-US"), "en")
 
     def test_bot_language_same_or_separate(self):
@@ -42,10 +51,10 @@ class LanguageConfigTest(unittest.TestCase):
             loaded = load_config(path)
             self.assertEqual(i18n.ui_language(loaded), "en")
             self.assertEqual(i18n.bot_language(loaded), "sk")
-            # Starý config bez jazyka dostane predvolenú slovenčinu.
+            # Config bez jazyka dostane predvolenú angličtinu.
             path.write_text(json.dumps({"bot_name": "X"}),
                             encoding="utf-8")
-            self.assertEqual(i18n.ui_language(load_config(path)), "sk")
+            self.assertEqual(i18n.ui_language(load_config(path)), "en")
 
 
 class TranslateTest(unittest.TestCase):
@@ -286,3 +295,47 @@ class SpanishFrenchTest(unittest.TestCase):
         self.assertEqual(i18n.normalize("fr_FR"), "fr")
         self.assertEqual(i18n.t("Nastavenia", "es"), "Ajustes")
         self.assertEqual(i18n.t("Nastavenia", "fr"), "Réglages")
+
+class HeaderAndInstallerLanguageTest(unittest.TestCase):
+    def test_header_clean_language_right_with_flags(self):
+        page = (ROOT / "static" / "index.html").read_text(
+            encoding="utf-8")
+        header = page[page.index("<header>"):page.index("</header>")]
+        # Preč text o ovládaní aj výber témy z hornej lišty.
+        self.assertNotIn("ovládanie pre Kick", header)
+        self.assertNotIn("theme-select", page)
+        # Jazyk vpravo, za stavom, angličtina prvá s vlajkou.
+        self.assertLess(header.index('id="header-status"'),
+                        header.index('id="lang-select"'))
+        self.assertLess(header.index('value="en"'),
+                        header.index('value="sk"'))
+        self.assertIn("🇬🇧 English", header)
+        self.assertIn("🇸🇰 Slovenčina", header)
+        # Témy ostávajú v Nastaveniach.
+        self.assertIn("data-theme-option", page)
+
+    def test_installer_language_choice_saved(self):
+        import tempfile
+        from n1ght_stream_bot import installer
+        self.assertEqual(installer.INSTALL_LANGUAGES[0],
+                         ("en", "🇬🇧 English"))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            installer.write_language_choice(folder, "sk")
+            data = json.loads((folder / "config.json").read_text(
+                encoding="utf-8"))
+            self.assertEqual(data["app"]["language"], "sk")
+            # Existujúce nastavenia sa zachovajú.
+            data["bot_name"] = "X"
+            (folder / "config.json").write_text(
+                json.dumps(data), encoding="utf-8")
+            installer.write_language_choice(folder, "de")
+            data = json.loads((folder / "config.json").read_text(
+                encoding="utf-8"))
+            self.assertEqual(data["app"]["language"], "de")
+            self.assertEqual(data["bot_name"], "X")
+            installer.write_language_choice(folder, "xx")
+            data = json.loads((folder / "config.json").read_text(
+                encoding="utf-8"))
+            self.assertEqual(data["app"]["language"], "en")
+

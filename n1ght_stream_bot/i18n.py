@@ -30,19 +30,26 @@ from .locales import en as _en
 from .locales import hu as _hu
 from .locales import pl as _pl
 
-# Kód jazyka -> názov v jeho vlastnom jazyku (pre prepínač).
+# Kód jazyka -> vlajka a názov v jeho vlastnom jazyku (pre
+# prepínač). Angličtina je prvá a predvolená pre nové
+# inštalácie; pri inštalácii si používateľ jazyk vyberie.
 LANGUAGES: dict[str, str] = {
-    "sk": "Slovenčina",
-    "en": "English",
-    "cs": "Čeština",
-    "de": "Deutsch",
-    "pl": "Polski",
-    "hu": "Magyar",
-    "es": "Español",
-    "fr": "Français",
+    "en": "🇬🇧 English",
+    "sk": "🇸🇰 Slovenčina",
+    "cs": "🇨🇿 Čeština",
+    "de": "🇩🇪 Deutsch",
+    "pl": "🇵🇱 Polski",
+    "hu": "🇭🇺 Magyar",
+    "es": "🇪🇸 Español",
+    "fr": "🇫🇷 Français",
 }
 
-DEFAULT_LANGUAGE = "sk"
+# Zdrojový jazyk textov v kóde (kľúče slovníkov) vs. predvolený
+# jazyk čerstvo stiahnutej appky. Nesmú sa zamieňať: keby bol
+# predvolený jazyk zároveň zdrojový, anglický slovník by sa
+# nikdy nepoužil.
+SOURCE_LANGUAGE = "sk"
+DEFAULT_LANGUAGE = "en"
 
 _DICTIONARIES = {
     "en": _en.TRANSLATIONS,
@@ -56,7 +63,7 @@ _DICTIONARIES = {
 
 
 def normalize(language: object) -> str:
-    """Platný kód jazyka; neznámy/prázdny = predvolená slovenčina."""
+    """Platný kód jazyka; neznámy/prázdny = predvolená angličtina."""
     code = str(language or "").strip().lower().replace("_", "-")
     code = code.split("-")[0]
     return code if code in LANGUAGES else DEFAULT_LANGUAGE
@@ -66,7 +73,7 @@ def normalize(language: object) -> str:
 def translations(language: str) -> dict[str, str]:
     """Slovník prekladov jazyka (kľúč = slovenský zdrojový text)."""
     code = normalize(language)
-    if code == DEFAULT_LANGUAGE:
+    if code == SOURCE_LANGUAGE:
         return {}
     data = _DICTIONARIES.get(code, {})
     return dict(data) if isinstance(data, dict) else {}
@@ -116,7 +123,7 @@ def translate_message(message: str,
     v slovníku nenájdu, takže ostanú nedotknuté.
     """
     text = str(message or "")
-    if normalize(language) == DEFAULT_LANGUAGE or not text:
+    if normalize(language) == SOURCE_LANGUAGE or not text:
         return text
     exact = translations(language).get(text)
     if exact is not None:
@@ -131,7 +138,7 @@ def translate_message(message: str,
 
 
 def ui_language(config: dict | None) -> str:
-    """Jazyk dashboardu z configu (app.language), predvolene SK."""
+    """Jazyk dashboardu z configu (app.language), predvolene EN."""
     app = (config or {}).get("app") or {}
     return normalize(app.get("language"))
 
@@ -174,7 +181,7 @@ def translate_log_line(line: str,
     streamov) ostávajú nedotknuté – slovník ich nepozná.
     """
     text = str(line or "")
-    if normalize(language) == DEFAULT_LANGUAGE or not text:
+    if normalize(language) == SOURCE_LANGUAGE or not text:
         return text
     stamp = ""
     match = _LOG_TIME.match(text)

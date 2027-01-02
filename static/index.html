@@ -24,8 +24,8 @@ html[data-theme="cervena"]{--bg:#160607;--bg-image:radial-gradient(900px 500px a
 *{box-sizing:border-box}body{margin:0;background:var(--bg);background-image:var(--bg-image);background-attachment:fixed;background-size:var(--bg-size,auto);background-position:center;background-repeat:no-repeat;color:var(--text);font-family:system-ui,Segoe UI,Arial,sans-serif}
 header{padding:16px 24px;border-bottom:1px solid var(--line);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 h1{margin:0;font-size:26px;letter-spacing:1px}h1 span{color:var(--red)}
-.lang-switch{display:flex;gap:6px;align-items:center;margin:0;font-size:14px}
-.lang-switch select{width:auto;padding:7px 9px}
+.lang-switch{display:flex;gap:6px;align-items:center;margin:0;font-size:14px;flex:none}
+.lang-switch select{width:auto;padding:8px 10px;border-radius:99px;font-weight:600;cursor:pointer}
 #header-status{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
 .nav-arrows{display:flex;gap:6px;align-items:center;flex:none}
 .nav-arrows button{width:42px;height:42px;padding:0;font-size:20px;line-height:1;border-radius:10px}
@@ -122,8 +122,6 @@ html[data-theme="neon"] h2{text-transform:uppercase;letter-spacing:.6px}
 html[data-theme="neon"] button:not(.tab):not(.theme-option){background:linear-gradient(90deg,#ff2e7e,#a855f7)}
 html[data-theme="neon"] button.ghost{background:transparent}
 html[data-theme="kokpit"] .tab.active{box-shadow:none;font-weight:700}
-.theme-switch{display:flex;gap:6px;align-items:center;margin:0;font-size:14px}
-.theme-switch select{width:auto;padding:7px 9px}
 .theme-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .theme-option{background:transparent;border:2px solid var(--line);color:var(--text);text-align:left;padding:12px;border-radius:14px}
 .theme-option.active{border-color:var(--red)}
@@ -248,7 +246,7 @@ html[data-layout="gaming"] .sidebar-brand .brand-logo{width:52px;height:52px}
 html[data-layout="kokpit"] .sidebar-brand,html[data-layout="minimal"] .sidebar-brand{display:none}
 @media(max-width:820px){.sidebar-brand{display:none}.brand-logo{width:40px;height:40px}}
 </style></head><body>
-<header><div class="nav-arrows" role="navigation" aria-label="Navigácia"><button type="button" class="ghost" id="nav-back" onclick="navBack()" title="O krok späť" aria-label="O krok späť" disabled>←</button><button type="button" class="ghost" id="nav-forward" onclick="navForward()" title="O krok dopredu" aria-label="O krok dopredu" disabled>→</button><button type="button" class="ghost" id="nav-home" onclick="navHome()" title="Domov na hlavnú obrazovku" aria-label="Domov na hlavnú obrazovku">⌂</button></div><img class="brand-logo" src="/logo.png" alt="N1GHT logo"><h1>N1GHT <span>BOT</span></h1><div class="muted">ovládanie pre Kick · Twitch · YouTube</div><label class="theme-switch">🎨 <select id="theme-select" aria-label="Téma vzhľadu" onchange="setTheme(this.value)"><option value="moderny">Moderný tmavý</option><option value="neon">Gaming neón</option><option value="minimal">Čistý minimalistický</option><option value="kokpit">Stream kokpit</option><option value="ocean">Modrý oceán</option><option value="les">Lesná zelená</option><option value="zapad">Západ slnka</option><option value="retro">Retro béžová</option><option value="fialova">Fialová</option><option value="cervena">Červená N1GHT</option></select></label><label class="lang-switch" data-no-i18n>🌐 <select id="lang-select" aria-label="Jazyk / Language" onchange="setLanguage(this.value)"><option value="sk">Slovenčina</option><option value="en">English</option><option value="cs">Čeština</option><option value="de">Deutsch</option><option value="pl">Polski</option><option value="hu">Magyar</option><option value="es">Español</option><option value="fr">Français</option></select></label><div id="header-status"></div></header>
+<header><div class="nav-arrows" role="navigation" aria-label="Navigácia"><button type="button" class="ghost" id="nav-back" onclick="navBack()" title="O krok späť" aria-label="O krok späť" disabled>←</button><button type="button" class="ghost" id="nav-forward" onclick="navForward()" title="O krok dopredu" aria-label="O krok dopredu" disabled>→</button><button type="button" class="ghost" id="nav-home" onclick="navHome()" title="Domov na hlavnú obrazovku" aria-label="Domov na hlavnú obrazovku">⌂</button></div><img class="brand-logo" src="/logo.png" alt="N1GHT logo"><h1>N1GHT <span>BOT</span></h1><div id="header-status"></div><label class="lang-switch" data-no-i18n><select id="lang-select" aria-label="Jazyk / Language" onchange="setLanguage(this.value)"><option value="en">🇬🇧 English</option><option value="sk">🇸🇰 Slovenčina</option><option value="cs">🇨🇿 Čeština</option><option value="de">🇩🇪 Deutsch</option><option value="pl">🇵🇱 Polski</option><option value="hu">🇭🇺 Magyar</option><option value="es">🇪🇸 Español</option><option value="fr">🇫🇷 Français</option></select></label></header>
 <div id="update-banner" role="alert">
 <div class="grow"><b>🔄 Dostupná aktualizácia <span id="update-version"></span></b>
 <div class="muted" id="update-notes"></div></div>
@@ -817,8 +815,8 @@ bude offline. Token ostáva len lokálne v <code>.env</code> vedľa appky.</p>
 <div class="panel" id="panel-nastavenia">
 <section class="card"><h2>🌐 Jazyk</h2>
 <p class="muted">Jazyk aplikácie prepne celý dashboard. Jazyk správ bota určuje, v akom jazyku bot odpovedá v chate; tvoje vlastné texty sa nemenia.</p>
-<div class="row"><div><label>Jazyk aplikácie</label><select id="setup-lang" onchange="setLanguage(this.value)"><option value="sk">Slovenčina</option><option value="en">English</option><option value="cs">Čeština</option><option value="de">Deutsch</option><option value="pl">Polski</option><option value="hu">Magyar</option><option value="es">Español</option><option value="fr">Français</option></select></div>
-<div><label>Jazyk správ bota do chatu</label><select id="setup-bot-lang" onchange="setBotLanguage(this.value)"><option value="same">Rovnaký ako jazyk aplikácie</option><option value="sk">Slovenčina</option><option value="en">English</option><option value="cs">Čeština</option><option value="de">Deutsch</option><option value="pl">Polski</option><option value="hu">Magyar</option><option value="es">Español</option><option value="fr">Français</option></select></div></div></section>
+<div class="row"><div><label>Jazyk aplikácie</label><select id="setup-lang" onchange="setLanguage(this.value)"><option value="en">🇬🇧 English</option><option value="sk">🇸🇰 Slovenčina</option><option value="cs">🇨🇿 Čeština</option><option value="de">🇩🇪 Deutsch</option><option value="pl">🇵🇱 Polski</option><option value="hu">🇭🇺 Magyar</option><option value="es">🇪🇸 Español</option><option value="fr">🇫🇷 Français</option></select></div>
+<div><label>Jazyk správ bota do chatu</label><select id="setup-bot-lang" onchange="setBotLanguage(this.value)"><option value="same">Rovnaký ako jazyk aplikácie</option><option value="en">🇬🇧 English</option><option value="sk">🇸🇰 Slovenčina</option><option value="cs">🇨🇿 Čeština</option><option value="de">🇩🇪 Deutsch</option><option value="pl">🇵🇱 Polski</option><option value="hu">🇭🇺 Magyar</option><option value="es">🇪🇸 Español</option><option value="fr">🇫🇷 Français</option></select></div></div></section>
 <section class="card"><h2>🧭 Rozloženie aplikácie</h2>
 <p class="muted">Vyber si vzhľad a rozloženie dashboardu. Téma a farby sa
 nastavujú nezávisle nižšie, takže každé rozloženie funguje s každou témou
@@ -1126,7 +1124,7 @@ if('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catc
 // Kľúč je slovenský zdrojový text, prípadne šablóna s {placeholder}.
 // Prekladajú sa textové uzly a atribúty; hodnoty polí (tvoje texty)
 // a logy sa nikdy neprekladajú. Chýbajúci preklad = slovenský text.
-const I18N=window.__N1GHT_I18N__||{language:'sk',bot_language:'same',dict:{}};
+const I18N=window.__N1GHT_I18N__||{language:'en',bot_language:'same',dict:{}};
 const I18N_DICT=I18N.dict||{};
 const I18N_PATTERNS=Object.entries(I18N_DICT).filter(([k])=>k.includes('{'))
  .map(([k,v])=>({re:new RegExp('^'+k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
@@ -1167,7 +1165,7 @@ function translatePage(){if(I18N.language!=='sk')trNode(document.body);}
 const _alert=window.alert.bind(window),_confirm=window.confirm.bind(window);
 window.alert=msg=>_alert(trText(msg));
 window.confirm=msg=>_confirm(trText(msg));
-document.documentElement.lang=I18N.language||'sk';
+document.documentElement.lang=I18N.language||'en';
 document.title=trText(document.title);
 async function saveLanguage(language,botLanguage){
  try{
@@ -1178,11 +1176,11 @@ async function saveLanguage(language,botLanguage){
  location.reload();
 }
 function setLanguage(language){saveLanguage(language,I18N.bot_language||'same');}
-function setBotLanguage(botLanguage){saveLanguage(I18N.language||'sk',botLanguage);}
+function setBotLanguage(botLanguage){saveLanguage(I18N.language||'en',botLanguage);}
 function initLanguageSelects(){
  const lang=$('lang-select'),setup=$('setup-lang'),bot=$('setup-bot-lang');
- if(lang)lang.value=I18N.language||'sk';
- if(setup)setup.value=I18N.language||'sk';
+ if(lang)lang.value=I18N.language||'en';
+ if(setup)setup.value=I18N.language||'en';
  if(bot)bot.value=I18N.bot_language||'same';
 }
 const THEMES=['moderny','neon','minimal','kokpit','ocean','les','zapad','retro','fialova','cervena'];
@@ -1190,7 +1188,6 @@ let currentTheme=THEMES.includes(window.__N1GHT_THEME__)?window.__N1GHT_THEME__:
 function applyTheme(theme){
  currentTheme=THEMES.includes(theme)?theme:'moderny';
  document.documentElement.dataset.theme=currentTheme;
- const sel=$('theme-select');if(sel)sel.value=currentTheme;
  document.querySelectorAll('[data-theme-option]').forEach(b=>
   b.classList.toggle('active',b.dataset.themeOption===currentTheme));
  const meta=document.querySelector('meta[name="theme-color"]');

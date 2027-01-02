@@ -14,6 +14,7 @@ from n1ght_stream_bot.quiz import QUESTIONS
 def make_engine():
     tmp = tempfile.mkdtemp()
     config = copy.deepcopy(DEFAULT_CONFIG)
+    config["app"]["language"] = "sk"
     points = PointsStore(Path(tmp) / "points.json", starting_points=100)
     shop = ShopStore(Path(tmp) / "shop.json")
     engine = InteractiveEngine(config, points=points,

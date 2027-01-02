@@ -25,6 +25,7 @@ class FeaturesBase(unittest.TestCase):
         self.points = PointsStore(Path(self.tmp.name) / "points.json",
                                   starting_points=100)
         self.cfg = copy.deepcopy(DEFAULT_CONFIG)
+        self.cfg["app"]["language"] = "sk"
         self.engine = InteractiveEngine(self.cfg, points=self.points,
                                         rng=random.Random(42))
 

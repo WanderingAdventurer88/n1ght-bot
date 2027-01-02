@@ -145,7 +145,10 @@ class DesktopWindowTests(unittest.TestCase):
     def test_tray_menu_labels_exact(self):
         # Ladislav 2.1.2027: pravý klik v tray = hore N1GHT Bot
         # (otvorí), pod tým Vypnúť.
-        self.assertEqual(desktop._tray_labels(), ("N1GHT Bot", "Vypnúť"))
+        with mock.patch("n1ght_stream_bot.config.load_config",
+                        return_value={"app": {"language": "sk"}}):
+            self.assertEqual(desktop._tray_labels(),
+                             ("N1GHT Bot", "Vypnúť"))
         source = (ROOT / "n1ght_stream_bot" / "desktop.py").read_text(
             encoding="utf-8")
         self.assertIn("WM_SETICON", source)
@@ -256,4 +259,7 @@ class TrayMenuRegressionTest(unittest.TestCase):
         self.assertIn("CreatePopupMenu.restype", src)
         self.assertIn("_last_menu_at", src)
         self.assertIn("SetForegroundWindow", src)
-        self.assertEqual(d._tray_labels(), ("N1GHT Bot", "Vypnúť"))
+        with mock.patch("n1ght_stream_bot.config.load_config",
+                        return_value={"app": {"language": "sk"}}):
+            self.assertEqual(d._tray_labels(),
+                             ("N1GHT Bot", "Vypnúť"))
