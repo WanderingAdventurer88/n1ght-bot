@@ -109,8 +109,8 @@ class MentionReplyTest(unittest.TestCase):
         bot.handle_event("kick", "channel.followed",
                          {"follower": {"username": "NovyDivak"}})
         self.assertEqual(adapter.send.call_args.args[0],
-                         "💜 Ďakujeme za follow, @NovyDivak! Choďte ho podporiť: "
-                         "https://kick.com/novydivak")
+                         "💜 Ďakujeme za follow, @NovyDivak! "
+                         "Vitaj v komunite 🎮")
         bot.announce("Ahoj chat!")
         self.assertEqual(adapter.send.call_args.args[0], "Ahoj chat!")
 

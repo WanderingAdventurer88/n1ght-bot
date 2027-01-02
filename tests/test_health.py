@@ -211,7 +211,7 @@ class DemoEventsTest(HealthTestCase):
         result = health.demo_follow_shoutout(self.config)
         self.assertTrue(result["ok"])
         self.assertIn("@DemoDivák", result["text"])
-        self.assertIn("https://twitch.tv/demodivak", result["text"])
+        self.assertNotIn("twitch.tv", result["text"])
 
     def test_demo_loyalty_isolated(self):
         result = health.demo_loyalty(self.config, balance=490)
@@ -392,14 +392,17 @@ class NestedWidgetTest(unittest.TestCase):
         inner.mkdir(parents=True)
         (inner / "server.py").write_text("", encoding="utf-8")
         self.settings["spotify"]["path"] = str(outer)
-        self.assertEqual(self.manager.find_dir("spotify"), inner)
+        # Od 1.7.0 je widget zabudovaný: vždy priečinok bota.
+        self.assertEqual(self.manager.find_dir("spotify"),
+                         self.bot_dir / "spotify-widget")
 
     def test_auto_search_finds_nested_sibling(self):
         outer = Path(self.tmp.name) / "spotify-widget"
         inner = outer / "spotify-widget"
         inner.mkdir(parents=True)
         (inner / "server.py").write_text("", encoding="utf-8")
-        self.assertEqual(self.manager.find_dir("spotify"), inner)
+        self.assertEqual(self.manager.find_dir("spotify"),
+                         self.bot_dir / "spotify-widget")
 
     def test_direct_dir_wins_over_nested(self):
         outer = Path(self.tmp.name) / "spotify-widget"
@@ -407,7 +410,8 @@ class NestedWidgetTest(unittest.TestCase):
         inner.mkdir(parents=True)
         (inner / "server.py").write_text("", encoding="utf-8")
         (outer / "server.py").write_text("", encoding="utf-8")
-        self.assertEqual(self.manager.find_dir("spotify"), outer)
+        self.assertEqual(self.manager.find_dir("spotify"),
+                         self.bot_dir / "spotify-widget")
 
     def test_search_depth_limit(self):
         root = Path(self.tmp.name) / "hlboky"
@@ -422,13 +426,12 @@ class NestedWidgetTest(unittest.TestCase):
         self.assertIsNone(find_script_dir(root, "server.py"))
 
     def test_not_found_message_is_clear(self):
+        # Od 1.7.0 widget nikdy nechýba: je zabudovaný v appke.
         self.settings["spotify"]["path"] = str(
             Path(self.tmp.name) / "spotify-widget")
         status = self.manager.status()["spotify"]
-        self.assertEqual(status["state"], "not_found")
-        self.assertIn("server.py", status["detail"])
-        self.assertIn("vnorených priečinkoch", status["detail"])
-        self.assertIn("Widgety", status["detail"])
+        self.assertEqual(status["state"], "stopped")
+        self.assertTrue(status["bundled"])
 
 
 if __name__ == "__main__":

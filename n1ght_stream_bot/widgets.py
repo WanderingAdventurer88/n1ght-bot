@@ -1,19 +1,16 @@
-"""Widgety spúšťané spolu s botom (napr. Spotify now-playing).
+"""Widgety spúšťané spolu s botom (Spotify now-playing).
 
-Widget zostáva samostatná aplikácia vo vlastnom priečinku (vlastný
-config.json s tokenmi, vlastný start-windows.bat) – bot ho len spustí
-ako podproces, sleduje a pri vypnutí ukončí. Vďaka tomu netreba nič
-znova nastavovať, widget funguje aj bez bota a pád jedného nezhodí
-druhého. Ďalší widget sa pridá jedným záznamom do WIDGET_DEFINITIONS.
+Od verzie 1.7.0 je Spotify widget zabudovaný priamo v appke
+(n1ght_stream_bot.spotify_widget) a beží v jej vlákne – jedna
+inštalácia, netreba Python ani samostatný priečinok. Nastavenie
+žije v priečinku bota v spotify-widget/config.json; staré
+nastavenie zo samostatného priečinka sa pri prvom spustení
+automaticky prenesie, aby pripojenie ostalo funkčné.
 
 Pravidlá:
-- Priečinok widgetu sa hľadá automaticky vedľa priečinka bota
-  (../spotify-widget), prípadne vnútri neho; v dashboarde sa dá
-  nastaviť vlastná cesta.
-- Ak widget už beží (spustený ručne cez start-windows.bat), bot
-  druhú kópiu nespustí – len ho sleduje a keby spadol, spustí ho.
-- Ak widget spadne, bot ho párkrát skúsi reštartovať; výstup widgetu
-  ide do logov dashboardu s prefixom [spotify-widget].
+- Priečinok spotify-widget vznikne v priečinku bota sám.
+- Ak na porte už beží starý externý widget, bot druhú kópiu
+  nespustí – len ho sleduje a po jeho vypnutí spustí zabudovaný.
 - Pri vypnutí bota sa widget ukončí spolu s ním.
 """
 from __future__ import annotations
@@ -30,7 +27,7 @@ import urllib.request
 from collections import deque
 from pathlib import Path
 
-from .config import app_dir
+from .config import app_dir, ensure_app_folders
 
 WIDGET_DEFINITIONS: dict[str, dict] = {
     "spotify": {
@@ -127,6 +124,8 @@ def find_script_dir(root: Path, script: str,
 class _WidgetState:
     def __init__(self):
         self.process: subprocess.Popen | None = None
+        self.bundled_server = None      # zabudovaný Spotify server
+        self.bundled_thread = None
         self.desired = False          # má bežať (autostart alebo ručne)
         self.ready = False            # odpovedá na porte
         self.restarts = 0
@@ -157,6 +156,8 @@ class WidgetManager:
         self.adopt_poll = adopt_poll
         self._states = {wid: _WidgetState() for wid in self.definitions}
         self._lock = threading.Lock()
+        ensure_app_folders(self.base_dir)
+        self._migrate_spotify_config()
         if register_atexit:
             atexit.register(self.stop_all)
 
@@ -168,6 +169,104 @@ class WidgetManager:
             all_settings = {}
         return all_settings.get(widget_id, {}) or {}
 
+    def bundled_dir(self) -> Path:
+        return self.base_dir / "spotify-widget"
+
+    def _migrate_spotify_config(self) -> None:
+        """Prenesie staré Spotify nastavenie do priečinka bota.
+
+        Hľadá config.json s pripojením v nastavenej ceste a vo
+        vedľajších priečinkoch spotify-widget (aj vnorených).
+        Kopíruje len keď v priečinku bota ešte žiadne nie je;
+        hodnoty sa nikdy nelogujú.
+        """
+        target = self.bundled_dir() / "config.json"
+        try:
+            if target.is_file() and target.stat().st_size > 2:
+                return
+        except OSError:
+            return
+        candidates: list[Path] = []
+        custom = str(self.settings("spotify").get("path", "")).strip()
+        roots = []
+        if custom:
+            roots.append(Path(custom).expanduser())
+        for name in self.definitions["spotify"]["dir_names"]:
+            roots.append(self.base_dir.parent / name)
+            roots.append(self.base_dir / name)
+        for root in roots:
+            found = find_script_dir(
+                root, "server.py",
+                self.definitions["spotify"]["dir_names"])
+            for folder in (found, root):
+                if folder is not None:
+                    candidates.append(Path(folder) / "config.json")
+        for candidate in candidates:
+            try:
+                if candidate.resolve() == target.resolve():
+                    continue
+                data = json.loads(
+                    candidate.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(data, dict) and (
+                    data.get("refresh_token")
+                    or data.get("client_id")):
+                try:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(candidate, target)
+                    self._log(
+                        "Spotify widget: nastavenie prenesené do "
+                        "priečinka bota (spotify-widget), "
+                        "pripojenie ostáva funkčné.")
+                except OSError:
+                    pass
+                return
+
+    def _bundled_running(self, widget_id: str) -> bool:
+        state = self._states[widget_id]
+        return bool(state.bundled_server is not None
+                    and state.bundled_thread is not None
+                    and state.bundled_thread.is_alive())
+
+    def _start_bundled(self, widget_id: str) -> tuple[bool, str]:
+        """Spustí zabudovaný Spotify widget vo vlákne appky."""
+        from . import spotify_widget
+        state = self._states[widget_id]
+        if self._bundled_running(widget_id):
+            return True, "Spotify widget už beží (zabudovaný v appke)."
+        ensure_app_folders(self.base_dir)
+        self._migrate_spotify_config()
+        config = self.bundled_dir() / "config.json"
+        try:
+            port = int(self.definitions[widget_id].get("port", 8888))
+            server, thread = spotify_widget.serve_in_thread(
+                port=port, config=str(config))
+        except OSError as exc:
+            state.last_error = (
+                f"Spotify widget sa nepodarilo spustiť: {exc}")
+            return False, state.last_error
+        state.bundled_server, state.bundled_thread = server, thread
+        state.ready = True
+        state.started_at = time.monotonic()
+        state._probe_cache = (0.0, False)
+        return True, ("Spotify widget beží (zabudovaný v appke) na "
+                      f"http://127.0.0.1:{port}/")
+
+    def _stop_bundled(self, widget_id: str) -> bool:
+        state = self._states[widget_id]
+        server = state.bundled_server
+        state.bundled_server = None
+        state.bundled_thread = None
+        if server is None:
+            return False
+        try:
+            server.shutdown()
+            server.server_close()
+        except Exception:
+            pass
+        return True
+
     def find_dir(self, widget_id: str) -> Path | None:
         """Priečinok widgetu: vlastná cesta z dashboardu, inak automaticky.
 
@@ -177,6 +276,10 @@ class WidgetManager:
         server.py a nastavená cesta ukazuje na vonkajší priečinok.
         Priame nálezy majú prednosť pred vnorenými.
         """
+        if widget_id == "spotify":
+            # Zabudovaný widget: priečinok je vždy v priečinku bota.
+            ensure_app_folders(self.base_dir)
+            return self.bundled_dir()
         definition = self.definitions[widget_id]
         script = definition["script"]
         dir_names = definition["dir_names"]
@@ -286,6 +389,10 @@ class WidgetManager:
             if not self.enabled:
                 status = "disabled"
                 detail = self.DISABLED_DETAIL
+            elif self._bundled_running(widget_id):
+                status = "running"
+                detail = (f"beží (zabudovaný v appke) na "
+                          f"{definition['url']}")
             elif self._our_process_running(widget_id):
                 status = "running"
                 detail = (f"beží (spustený botom) na {definition['url']}"
@@ -311,6 +418,7 @@ class WidgetManager:
                 "autostart": bool(settings.get("autostart")),
                 "path": str(settings.get("path", "")),
                 "found_dir": str(found_dir) if found_dir else "",
+                "bundled": widget_id == "spotify",
             }
         return result
 
@@ -406,6 +514,10 @@ class WidgetManager:
         definition = self.definitions[widget_id]
         state = self._states[widget_id]
         with self._lock:
+            if self._bundled_running(widget_id):
+                state.desired = True
+                return True, (f"{definition['name']} už beží "
+                              f"(zabudovaný v appke).")
             if self._our_process_running(widget_id):
                 state.desired = True
                 return True, f"{definition['name']} už beží (spustený botom)."
@@ -426,7 +538,10 @@ class WidgetManager:
                 self._ensure_supervisor(widget_id)
                 return True, (f"{definition['name']} už beží (spustený mimo "
                               f"bota), bot druhú kópiu nespustí a len ho sleduje.")
-            ok, message = self._spawn(widget_id)
+            if widget_id == "spotify":
+                ok, message = self._start_bundled(widget_id)
+            else:
+                ok, message = self._spawn(widget_id)
             if not ok:
                 state.desired = False
                 return False, message
@@ -444,6 +559,9 @@ class WidgetManager:
             process = state.process
             state.process = None
             state.ready = False
+        if self._stop_bundled(widget_id):
+            state._probe_cache = (0.0, False)
+            return True, f"{definition['name']} zastavený."
         if process and process.poll() is None:
             self._terminate(process)
             state._probe_cache = (0.0, False)
@@ -485,6 +603,7 @@ class WidgetManager:
             process = state.process
             state.process = None
             state.ready = False
+            self._stop_bundled(widget_id)
             if process and process.poll() is None:
                 self._terminate(process)
             state._probe_cache = (0.0, False)
@@ -503,6 +622,9 @@ class WidgetManager:
         definition = self.definitions[widget_id]
         state = self._states[widget_id]
         while state.desired:
+            if self._bundled_running(widget_id):
+                time.sleep(self.adopt_poll)
+                continue
             process = state.process
             if process is None:
                 # Widget beží mimo bota (adoptovaný) – čakaj, či nespadne.
@@ -516,7 +638,9 @@ class WidgetManager:
                 self._log(f"{definition['name']} prestal bežať, "
                           f"bot ho spúšťa znova.")
                 with self._lock:
-                    ok, message = self._spawn(widget_id)
+                    ok, message = (self._start_bundled(widget_id)
+                                   if widget_id == "spotify"
+                                   else self._spawn(widget_id))
                 if not ok:
                     self._log(message)
                     state.desired = False
@@ -556,7 +680,9 @@ class WidgetManager:
             if self._probe(widget_id, use_cache=False):
                 continue  # beží mimo bota, adoptuj ho
             with self._lock:
-                ok, message = self._spawn(widget_id)
+                ok, message = (self._start_bundled(widget_id)
+                               if widget_id == "spotify"
+                               else self._spawn(widget_id))
             if not ok:
                 self._log(message)
                 state.desired = False

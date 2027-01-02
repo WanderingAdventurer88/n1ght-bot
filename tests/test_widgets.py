@@ -1,4 +1,4 @@
-"""Testy spúšťania widgetov (Spotify) spolu s botom."""
+"""Testy zabudovaného Spotify widgetu (jedna inštalácia, 1.7.0)."""
 import json
 import os
 import socket
@@ -87,70 +87,46 @@ class WidgetManagerTest(unittest.TestCase):
         return False
 
     # ---------------------------------------------------------- hľadanie
-    def test_find_dir_sibling_of_bot(self):
-        self.assertEqual(self.manager.find_dir("spotify"), self.widget_dir)
+    def test_find_dir_is_always_inside_bot_folder(self):
+        # Jedna inštalácia: priečinok widgetu je v priečinku bota,
+        # vznikne sám a netreba nič sťahovať ani nastavovať cestu.
+        self.assertEqual(self.manager.find_dir("spotify"),
+                         self.bot_dir / "spotify-widget")
+        self.assertTrue((self.bot_dir / "spotify-widget").is_dir())
+        for name in ("sounds", "backgrounds", "backups", "logs"):
+            self.assertTrue((self.bot_dir / name).is_dir(), name)
 
-    def test_find_dir_inside_bot(self):
-        inside = self.bot_dir / "spotify-widget"
-        inside.mkdir()
-        (inside / "server.py").write_text("", encoding="utf-8")
-        (self.widget_dir / "server.py").unlink()
-        self.assertEqual(self.manager.find_dir("spotify"), inside)
+    def test_old_spotify_config_is_migrated(self):
+        (self.widget_dir / "config.json").write_text(json.dumps(
+            {"client_id": "x", "refresh_token": "y"}),
+            encoding="utf-8")
+        manager = self.make_manager()
+        target = self.bot_dir / "spotify-widget" / "config.json"
+        self.assertTrue(target.is_file())
+        self.assertEqual(json.loads(target.read_text())["client_id"],
+                         "x")
+        manager.stop_all()
 
-    def test_find_dir_custom_path(self):
-        elsewhere = Path(self.tmp.name) / "inde"
-        elsewhere.mkdir()
-        (elsewhere / "server.py").write_text("", encoding="utf-8")
-        self.settings["spotify"]["path"] = str(elsewhere)
-        self.assertEqual(self.manager.find_dir("spotify"), elsewhere)
-        self.settings["spotify"]["path"] = str(elsewhere / "server.py")
-        self.assertEqual(self.manager.find_dir("spotify"), elsewhere)
-
-    def test_not_found_status_and_start(self):
+    def test_start_without_external_folder(self):
         (self.widget_dir / "server.py").unlink()
         status = self.manager.status()["spotify"]
-        self.assertEqual(status["state"], "not_found")
-        self.assertIn("Widgety", status["detail"])
+        self.assertEqual(status["state"], "stopped")
+        self.assertTrue(status["bundled"])
         ok, message = self.manager.start("spotify")
-        self.assertFalse(ok)
-        self.assertIn("spotify-widget", message)
-
-    def test_custom_path_invalid(self):
-        # Neplatná vlastná cesta nesmie widget zablokovať – nájde sa
-        # automaticky vedľa bota.
-        self.settings["spotify"]["path"] = str(Path(self.tmp.name) / "nie-je")
-        self.assertEqual(self.manager.find_dir("spotify"), self.widget_dir)
-        ok, _ = self.manager.start("spotify")
         self.assertTrue(ok)
-
-    def test_find_dir_space_in_name(self):
-        # Ladislavova štruktúra: „spotify widget“ (s medzerou) vedľa
-        # priečinka bota vnútri spoločného priečinka.
-        spaced = Path(self.tmp.name) / "spotify widget"
-        spaced.mkdir()
-        (spaced / "server.py").write_text("", encoding="utf-8")
-        (self.widget_dir / "server.py").unlink()
-        self.assertEqual(self.manager.find_dir("spotify"), spaced)
+        self.assertIn("zabudovaný", message)
+        self.assertTrue(self.wait_state("running"))
 
     # ---------------------------------------------------------- beh
-    def test_start_stop_and_child_env(self):
-        with mock.patch.dict(os.environ, {"KICK_ACCESS_TOKEN": "tajne"}):
-            ok, _ = self.manager.start("spotify")
+    def test_start_stop_bundled(self):
+        ok, _ = self.manager.start("spotify")
         self.assertTrue(ok)
         self.assertTrue(self.wait_state("running"))
-        # počkaj, kým widget naozaj odpovedá (ready), nielen že proces žije
-        deadline = time.time() + 10
-        while time.time() < deadline and \
-                not self.manager._states["spotify"].ready:
-            time.sleep(0.1)
         self.assertTrue(self.manager._states["spotify"].ready)
-        # druhý start nespustí druhú kópiu
+        self.assertIsNone(self.manager._states["spotify"].process)
         ok, message = self.manager.start("spotify")
         self.assertTrue(ok)
         self.assertIn("už beží", message)
-        env = json.loads((self.widget_dir / "env.json").read_text())
-        self.assertNotIn("KICK_ACCESS_TOKEN", env)
-        self.assertEqual(env.get("N1GHT_WIDGET_NO_BROWSER"), "1")
         ok, _ = self.manager.stop("spotify")
         self.assertTrue(ok)
         self.assertTrue(self.wait_state("stopped"))
@@ -201,33 +177,15 @@ class WidgetManagerTest(unittest.TestCase):
             external.server_close()
         # Keď externý widget spadne, bot ho spustí sám
         self.assertTrue(self.wait_state("running"))
-        self.assertIsNotNone(self.manager._states["spotify"].process)
+        self.assertIsNotNone(
+            self.manager._states["spotify"].bundled_server)
 
-    def test_crash_restart_cap(self):
-        (self.widget_dir / "server.py").write_text(
-            "print('padam', flush=True)\nraise SystemExit(1)\n",
-            encoding="utf-8")
-        self.manager = self.make_manager(max_restarts=2)
-        ok, _ = self.manager.start("spotify")
-        self.assertTrue(ok)
-        deadline = time.time() + 10
-        while time.time() < deadline:
-            if not self.manager._states["spotify"].desired:
-                break
-            time.sleep(0.1)
-        self.assertFalse(self.manager._states["spotify"].desired)
-        self.assertIn("padá", self.manager._states["spotify"].last_error)
-        self.assertTrue(any("reštart" in line for line in self.logs))
-
-    def test_missing_python_when_frozen(self):
+    def test_bundled_needs_no_python_or_external_files(self):
+        (self.widget_dir / "server.py").unlink()
         with mock.patch.object(widgets_module.sys, "frozen", True,
                                create=True), \
                 mock.patch.object(widgets_module.shutil, "which",
                                   return_value=None):
             ok, message = self.manager.start("spotify")
-        self.assertFalse(ok)
-        self.assertIn("Python", message)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertTrue(ok, message)
+        self.assertTrue(self.wait_state("running"))

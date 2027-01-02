@@ -1223,15 +1223,26 @@ def make_handler(bot: N1ghtStreamBot):
                 self._json(200, {"ok": True,
                                  "discord": bot.discord.refresh_guilds()})
             elif path == "/api/discord/test":
-                channel_id = str(data.get("channel_id", "")).strip()
-                ok = bot.discord.send_message(
-                    channel_id,
-                    content="🌙 Test z N1GHT Bot appky – Discord modul "
-                            "funguje!")
-                message = ("Testovacia správa odoslaná na Discord."
-                           if ok else
-                           "Test zlyhal – skontroluj token, ID kanála "
-                           "a oprávnenia bota (pozri Logy).")
+                kind = str(data.get("kind", "")).strip().lower()
+                if kind in ("live", "welcome"):
+                    # Test podľa aktuálnych nastavení (embed, farba,
+                    # ping roly) – najprv ulož nastavenia.
+                    ok, message = bot.discord.send_test(kind)
+                    if not ok:
+                        message = ("Test zlyhal – skontroluj token, "
+                                   "ID kanála a oprávnenia bota "
+                                   "(pozri Logy).")
+                else:
+                    channel_id = str(data.get("channel_id", "")).strip()
+                    ok = bot.discord.send_message(
+                        channel_id,
+                        content="🌙 Test z N1GHT Bot appky – Discord "
+                                "modul funguje!")
+                    message = ("Testovacia správa odoslaná na Discord."
+                               if ok else
+                               "Test zlyhal – skontroluj token, ID "
+                               "kanála a oprávnenia bota "
+                               "(pozri Logy).")
                 bot.log(message)
                 self._json(200 if ok else 400,
                            {"ok": ok, "message": message,

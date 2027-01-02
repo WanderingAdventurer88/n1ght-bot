@@ -20,6 +20,7 @@ a = Analysis(
                    "n1ght_stream_bot.locales.hu",
                    "n1ght_stream_bot.locales.es",
                    "n1ght_stream_bot.locales.fr",
+                   "n1ght_stream_bot.spotify_widget",
                    "n1ght_stream_bot.quiz_es",
                    "n1ght_stream_bot.quiz_fr"],
     hookspath=[],

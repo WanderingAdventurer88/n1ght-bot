@@ -268,7 +268,12 @@ def parse_raid(platform: str, payload: dict) -> dict | None:
 FOLLOW_EVENT_TYPES = {"channel.followed", "channel.follow", "follow",
                       "channel.follower.new"}
 DEFAULT_FOLLOW_MESSAGE = ("💜 Ďakujeme za follow, @{user}! "
-                          "Choďte ho podporiť: {url}")
+                          "Vitaj v komunite 🎮")
+# Starý predvolený text (s odkazom na kanál) sa pri načítaní
+# nahradí novým – Ladislav nechce dávať kanál followera, stačí
+# poďakovať. Vlastný text používateľa ostáva nedotknutý.
+LEGACY_FOLLOW_MESSAGE = ("💜 Ďakujeme za follow, @{user}! "
+                         "Choďte ho podporiť: {url}")
 
 
 def parse_follow(platform: str, payload: dict) -> dict | None:
@@ -304,7 +309,7 @@ def parse_follow(platform: str, payload: dict) -> dict | None:
 def _follow_shoutout(self, platform: str, event_type: str,
                      payload: dict, settings: dict,
                      now: float | None = None) -> str | None:
-    """Shoutout s odkazom pri followe, s ochranou proti spamu.
+    """Poďakovanie pri followe (bez kanála), s ochranou proti spamu.
 
     Globálny cooldown medzi shoutoutmi + dlhší cooldown na toho
     istého používateľa (unfollow/follow spam shoutout nezopakuje).
@@ -333,13 +338,15 @@ def _follow_shoutout(self, platform: str, event_type: str,
         self._follow_shoutout_users[user_key] = now
     template = str(settings.get("follow_message")
                    or DEFAULT_FOLLOW_MESSAGE)
+    if template.strip() == LEGACY_FOLLOW_MESSAGE:
+        template = DEFAULT_FOLLOW_MESSAGE
     template = translate_message(template, _resolve_language(
         self._language, self._config_provider))
+    # {url} ostáva dostupné pre vlastný text používateľa, ale
+    # bot ho sám nikdy nepridáva – follow = len poďakovanie.
     text = _render(template, {"user": parsed["user"],
                               "url": parsed["url"],
                               "platform": platform})
-    if parsed["url"] and parsed["url"] not in text:
-        text = f"{text} {parsed['url']}".strip()
     return text or None
 
 

@@ -19,7 +19,7 @@ from .engine import ChatMessage, CommandEngine, Moderator, TimerEngine
 from .features import InteractiveEngine
 from .greetings import CommunityGreeter
 from .http_util import request_json
-from .i18n import bot_language, t, translate_message
+from .i18n import bot_language, t, translate_logs, translate_message, ui_language
 from .oauth import TunnelManager, token_watcher
 from .outro import OutroManager
 from .widgets import WidgetManager
@@ -654,5 +654,6 @@ class N1ghtStreamBot:
             "outro": self.outro.status(),
             "widgets": self.widgets.status(),
             "tunnel_autostart": self.tunnel_autostart(),
-            "logs": list(self.logs)[-50:],
+            "logs": translate_logs(list(self.logs)[-50:],
+                                   ui_language(self.config)),
         }

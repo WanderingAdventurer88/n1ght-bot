@@ -159,3 +159,40 @@ def frontend_payload(config: dict | None) -> dict:
         "languages": LANGUAGES,
         "dict": translations(language),
     }
+
+
+_LOG_TIME = re.compile(r"^(\d{2}:\d{2}:\d{2})\s+(.*)$", re.DOTALL)
+_LOG_PREFIX = re.compile(r"^(\[[^\]]{1,32}\])\s*(.*)$", re.DOTALL)
+
+
+def translate_log_line(line: str,
+                       language: str = DEFAULT_LANGUAGE) -> str:
+    """Prelož jeden riadok logu do jazyka používateľa.
+
+    Čas a prefix platformy/modulu ([twitch], [discord]…) ostávajú,
+    prekladá sa text správy. Neznáme/vlastné texty (mená, názvy
+    streamov) ostávajú nedotknuté – slovník ich nepozná.
+    """
+    text = str(line or "")
+    if normalize(language) == DEFAULT_LANGUAGE or not text:
+        return text
+    stamp = ""
+    match = _LOG_TIME.match(text)
+    if match:
+        stamp, text = match.group(1) + " ", match.group(2)
+    prefix = ""
+    match = _LOG_PREFIX.match(text)
+    if match:
+        prefix, text = match.group(1) + " ", match.group(2)
+    translated = translate_message(text, language)
+    if translated == text and prefix:
+        # Niektoré logy majú prefix súčasťou šablóny, napr.
+        # "[{platform}] follow shoutout odoslaný".
+        whole = translate_message(prefix + text, language)
+        if whole != prefix + text:
+            return stamp + whole
+    return stamp + prefix + translated
+
+
+def translate_logs(lines, language: str = DEFAULT_LANGUAGE) -> list:
+    return [translate_log_line(line, language) for line in lines or []]

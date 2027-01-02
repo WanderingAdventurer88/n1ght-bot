@@ -38,7 +38,7 @@ class FeedbackTest(unittest.TestCase):
             data = extras.feedback_export(base).decode()
             self.assertNotIn("abc123secret", data)
             self.assertNotIn("heslo123", data)
-            self.assertIn("1.6.0", data)
+            self.assertIn("1.7.0", data)
 
 
 class TikTokTest(unittest.TestCase):
@@ -101,9 +101,9 @@ class YouTubeStatsTest(unittest.TestCase):
 
 class PatchNotes160Test(unittest.TestCase):
     def test_version_and_notes(self):
-        self.assertEqual(patch_notes.PATCH_NOTES[0]["version"],
-                         "1.6.0")
-        text = " ".join(patch_notes.PATCH_NOTES[0]["added"])
+        entry = next(e for e in patch_notes.PATCH_NOTES
+                     if e["version"] == "1.6.0")
+        text = " ".join(entry["added"])
         self.assertIn("TikTok", text)
         self.assertIn("Ko-fi", text)
 

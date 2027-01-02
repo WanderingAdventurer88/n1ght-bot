@@ -80,7 +80,9 @@ def main() -> None:
     if installer.should_offer_install(sys.argv):
         if installer.ask_and_install(__version__):
             return
-    from n1ght_stream_bot.config import app_dir, server_mode
+    from n1ght_stream_bot.config import (app_dir, ensure_app_folders,
+                                         server_mode)
+    ensure_app_folders()
     if "--window" in sys.argv:
         # Dcérsky proces len s oknom; server a bot bežia
         # v rodičovskom procese, pád okna ich nezabije.

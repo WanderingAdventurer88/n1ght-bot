@@ -58,7 +58,39 @@ def app_dir() -> Path:
 def resource_dir() -> Path:
     """Priečinok s pribalenými súbormi (static/) – v .exe je to _MEIPASS."""
     base = getattr(sys, "_MEIPASS", None)
-    return Path(base) if base else app_dir()
+    if base:
+        return Path(base)
+    # Zo zdrojákov je static/ v koreni projektu, aj keď dáta
+    # (N1GHT_DATA_DIR) žijú inde.
+    return Path(__file__).resolve().parent.parent
+
+
+def ensure_app_folders(base: Path | None = None) -> Path:
+    """Vytvorí všetky priečinky appky v priečinku bota.
+
+    Jedna inštalácia = všetko na jednom mieste: spotify-widget
+    (nastavenie zabudovaného Spotify widgetu), sounds (vlastné
+    zvuky), backgrounds (vlastné pozadia), backups (zálohy)
+    a logs. Nič netreba sťahovať ani rozbaľovať zvlášť.
+    """
+    root = Path(base) if base else app_dir()
+    for name in ("spotify-widget", "sounds", "backgrounds",
+                 "backups", "logs"):
+        try:
+            (root / name).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+    readme = root / "spotify-widget" / "README.txt"
+    try:
+        if not readme.exists():
+            readme.write_text(
+                "N1GHT Spotify widget je zabudovany v aplikacii "
+                "N1GHT Bot.\nOBS Browser Source: "
+                "http://127.0.0.1:8888/ (520x140)\nNastavenie: "
+                "http://127.0.0.1:8888/setup\n", encoding="utf-8")
+    except OSError:
+        pass
+    return root
 
 
 ROOT = app_dir()
@@ -205,13 +237,41 @@ DEFAULT_CONFIG: dict = {
     # kanály tohto používateľa, nie pre cudzí Discord server.
     "discord": {
         "enabled": False,
+        # Uvítanie: text alebo embed, DM, automatická rola a
+        # rozlúčka pri odchode člena. {user}=označenie,
+        # {username}=meno, {server}=názov servera,
+        # {member_count}=počet členov (ak ho Discord pošle).
         "welcome_enabled": True, "welcome_channel_id": "",
         "welcome_message": "Vitaj na serveri, {user}! 🌙",
+        "welcome_embed": False, "welcome_title": "👋 Nový člen",
+        "welcome_color": "#e11d48", "welcome_footer": "N1GHT Bot",
+        "welcome_dm_enabled": False,
+        "welcome_dm_message": "Vitaj na serveri {server}, {username}! 🌙",
+        "welcome_role_id": "",
+        "goodbye_enabled": False, "goodbye_channel_id": "",
+        "goodbye_message": "{username} opustil server. 👋",
+        # Live oznámenia: embed farba/pätička, cooldown medzi
+        # oznámeniami tej istej platformy a voliteľný ping.
         "live_enabled": True, "live_channel_id": "",
         "live_role_id": "", "live_ping_role": False,
         "live_platforms": ["kick", "twitch", "youtube"],
         "live_message": "🔴 {channel} je práve live na {platform}!",
+        "live_color": "", "live_footer": "N1GHT Bot",
+        "live_cooldown_minutes": 30,
+        # Príkazy: cooldown na používateľa, povolené kanály
+        # (prázdne = všetky), označenie autora v odpovedi a
+        # zmazanie príkazovej správy (treba Manage Messages).
         "commands_enabled": True, "prefix": "!",
+        "commands_cooldown_seconds": 3,
+        "commands_channel_ids": "",
+        "commands_mention_user": True,
+        "commands_delete_trigger": False,
+        # Jednoduchá moderácia Discordu (predvolene vypnutá):
+        # zakázané slová a linky sa mažú, autor dostane upozornenie.
+        "moderation_enabled": False,
+        "moderation_banned_words": "",
+        "moderation_block_links": False,
+        "moderation_warning": "{user}, táto správa porušuje pravidlá servera.",
     },
     # Zvukové alerty za body (!zvuk <meno>, zoznam !zvuky).
     # Vstavané zvuky hrá OBS widget /sound-alerts, vlastné súbory
@@ -239,11 +299,11 @@ DEFAULT_CONFIG: dict = {
         "manual_current": 0, "use_api": True,
         "label": "Cieľ followerov",
     },
-    # Automatický shoutout pri followe (raid má vlastnú sekciu vyššie).
+    # Poďakovanie pri followe (raid má vlastnú sekciu vyššie).
+    # Bez odkazu na kanál followera – len poďakovať.
     "shoutout": {
         "follow_enabled": True,
-        "follow_message": ("💜 Ďakujeme za follow, @{user}! Choďte ho "
-                           "podporiť: {url}"),
+        "follow_message": "💜 Ďakujeme za follow, @{user}! Vitaj v komunite 🎮",
         "cooldown_seconds": 120, "user_cooldown_seconds": 3600,
     },
     # Loyalty: body za aktívnu účasť v chate (platformy zoznam

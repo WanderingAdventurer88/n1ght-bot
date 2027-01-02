@@ -2,6 +2,20 @@
 
 História zmien N1GHT Bot. Novinky nájdeš aj v appke v Nastaveniach v karte Čo je nové a vo vydaniach na GitHube.
 
+## 1.7.0
+
+### ✨ Pridané
+
+- Discord časť detailnejšia: výber kanálov a rolí zo zoznamov, uvítanie ako embed s farbou, DM a automatická rola, rozlúčka pri odchode, live embed s farbou, pätičkou a cooldownom, príkazy s cooldownom a povolenými kanálmi a moderácia Discordu.
+- Analytika prehľadnejšia: obdobia 7, 30 a 90 dní, porovnanie s predchádzajúcim obdobím, aktivita podľa hodiny a dňa v týždni, platformy a rebríčky.
+- Logy v jazyku nastavenom v appke, s vyhľadávaním, filtrom a kopírovaním.
+- Všetko v jednej inštalácii: Spotify widget je zabudovaný v appke a jeho nastavenie žije v priečinku bota, staré nastavenie sa prenesie samo.
+
+### 🔄 Zmenené
+
+- Poďakovanie pri followe už nedáva odkaz na kanál followera, len poďakuje.
+- Prehľad je čistejší: hlavné čísla a jeden graf, detail je v Analytike a prázdne sekcie sa nezobrazujú.
+
 ## 1.6.0
 
 ### ✨ Pridané

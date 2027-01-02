@@ -539,19 +539,20 @@ python -m unittest discover -s tests
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
 
-## Patch notes 1.6.0
+## Patch notes 1.7.0
 
 Len nové a zmenené v tejto verzii:
 
 ### ✨ Pridané
 
-- Dobrovoľná podpora v Nastaveniach: vlastný Ko-fi alebo Patreon odkaz, predvolene vypnuté a bez účtu.
-- Spätná väzba priamo z appky: odkaz na GitHub issues a export logu bez tokenov a hesiel.
-- Novinky a changelog verejne na GitHube, odkazy v Nastaveniach.
-- TikTok príprava v Pripojení platforiem: nastavenie účtu a odkazy. TikTok nemá oficiálne live-chat API pre botov, skutočné pripojenie treba otestovať naživo.
-- Štatistiky YouTube videí v Prehľade: odberatelia, zobrazenia a posledné videá po pripojení YouTube.
-- Vlastné zvuky a alerty: nahranie a zmazanie vlastného zvuku priamo z dashboardu.
-- Automatický klip pri raide na Twitchi, predvolene vypnutý, treba otestovať naživo.
-- Kontrolný zoznam pri PC v Pripojení platforiem: YouTube, Twitch a ngrok, Discord, Spotify a mobilná aplikácia.
+- Discord časť detailnejšia: výber kanálov a rolí zo zoznamov, uvítanie ako embed s farbou, DM a automatická rola, rozlúčka pri odchode, live embed s farbou, pätičkou a cooldownom, príkazy s cooldownom a povolenými kanálmi a moderácia Discordu.
+- Analytika prehľadnejšia: obdobia 7, 30 a 90 dní, porovnanie s predchádzajúcim obdobím, aktivita podľa hodiny a dňa v týždni, platformy a rebríčky.
+- Logy v jazyku nastavenom v appke, s vyhľadávaním, filtrom a kopírovaním.
+- Všetko v jednej inštalácii: Spotify widget je zabudovaný v appke a jeho nastavenie žije v priečinku bota, staré nastavenie sa prenesie samo.
+
+### 🔄 Zmenené
+
+- Poďakovanie pri followe už nedáva odkaz na kanál followera, len poďakuje.
+- Prehľad je čistejší: hlavné čísla a jeden graf, detail je v Analytike a prázdne sekcie sa nezobrazujú.
 
 Celá história zmien: [CHANGELOG.md](CHANGELOG.md) a [vydania na GitHube](https://github.com/WanderingAdventurer88/n1ght-bot/releases). Chyby hlás cez [GitHub issues](https://github.com/WanderingAdventurer88/n1ght-bot/issues/new).

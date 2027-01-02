@@ -135,6 +135,11 @@ def install_to(folder: Path, version: str = "") -> Path:
     if folder.name != APP_NAME:
         folder = folder / APP_NAME
     folder.mkdir(parents=True, exist_ok=True)
+    # Jedna inštalácia: všetky priečinky appky (Spotify widget,
+    # zvuky, pozadia, zálohy, logy) vzniknú rovno v priečinku bota.
+    for name in ("spotify-widget", "sounds", "backgrounds",
+                 "backups", "logs"):
+        (folder / name).mkdir(parents=True, exist_ok=True)
     target = folder / EXE_NAME
     source = exe_path()
     if source != target.resolve():

@@ -252,7 +252,7 @@ class FollowShoutoutTest(unittest.TestCase):
     def greeter(self, tmp):
         return CommunityGreeter(welcomed_path=Path(tmp) / "w.json")
 
-    def test_twitch_follow_shoutout_with_url(self):
+    def test_twitch_follow_shoutout_thanks_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             greeter = self.greeter(tmp)
             text = greeter.follow_shoutout(
@@ -260,7 +260,7 @@ class FollowShoutoutTest(unittest.TestCase):
                 {"user_login": "novy", "user_name": "Novy"},
                 {"follow_enabled": True}, now=1000.0)
             self.assertIn("@Novy", text)
-            self.assertIn("https://twitch.tv/novy", text)
+            self.assertNotIn("twitch.tv", text)
 
     def test_follow_spam_protection(self):
         with tempfile.TemporaryDirectory() as tmp:

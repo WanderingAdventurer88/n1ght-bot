@@ -195,6 +195,19 @@ html[data-layout="kompaktne"] .panel.active>.card:first-child{grid-column:1/-1}}
 @media(max-width:820px){html[data-layout="kompaktne"] .layout{grid-template-columns:1fr}
 html[data-layout="kompaktne"] .tab{width:auto;padding:9px 11px;font-size:13px;min-height:40px}
 html[data-layout="kompaktne"] main{padding:8px 8px 14px}}
+/* 1.7.0: Discord, Analytika, Logy, clean Prehľad */
+.subcard{border:1px solid var(--line);border-radius:12px;padding:14px;margin:14px 0;background:var(--input)}
+.subcard h3{margin:0 0 8px}
+.period-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.period-btns button.active{background:var(--red);color:var(--btn-text);border-color:var(--red)}
+.rank-table{width:100%;border-collapse:collapse}
+.rank-table td,.rank-table th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}
+.rank-table td:last-child,.rank-table th:last-child{text-align:right;font-weight:700}
+.log-toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.log-toolbar input{flex:1 1 200px;width:auto}
+.log-toolbar select{width:auto}
+.kpi .delta-up{color:var(--green)} .kpi .delta-down{color:#ef4444}
+.clean-note{margin:6px 0 0}
 /* Prehľadový sumár, chat, skratky */
 .kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:12px 0}
 .kpi{background:var(--input);border:1px solid var(--line);border-radius:12px;padding:13px 15px;min-width:0}
@@ -293,7 +306,7 @@ html[data-layout="kokpit"] .sidebar-brand,html[data-layout="minimal"] .sidebar-b
 <button class="ghost" onclick="quickSound('potlesk')">👏 Potlesk</button>
 </div><p class="muted" id="quick-msg"></p></section>
 <section class="card" id="overview-card"><h2>📈 Sumár streamov a štatistiky</h2>
-<p class="muted">Prehľad tvojich streamov, followerov, chatu, bodov a giveaway z dát, ktoré má appka uložené lokálne na tvojom PC.</p>
+<p class="muted">Hlavné čísla na jednom mieste. Detailné grafy a rebríčky sú v kategórii Analytika.</p>
 <div class="row"><div><label>Obdobie</label><select id="overview-days" onchange="loadOverview()"><option value="7">Posledných 7 dní</option><option value="30" selected>Posledných 30 dní</option><option value="90">Posledných 90 dní</option></select></div>
 <div><label>&nbsp;</label><button class="ghost" onclick="loadOverview()">🔄 Obnoviť sumár</button></div></div>
 <div id="overview-result"><p class="muted">Načítavam…</p></div></section>
@@ -450,14 +463,14 @@ neposiela, tam sa raid automaticky zistiť nedá.</p>
 <div class="row"><div><label>Min. počet divákov raidu</label><input type="number" id="raid-min" min="0"></div>
 <div><label>Cooldown na toho istého raidera (s)</label><input type="number" id="raid-cd" min="0"></div></div></section>
 
-<section class="card"><h2>💜 Shoutout pri followe</h2>
+<section class="card"><h2>💜 Poďakovanie pri followe</h2>
 <p class="muted">Keď niekto dá follow (Twitch EventSub, Kick webhook), bot
-poďakuje v chate a dá odkaz na jeho kanál. Cooldowny chránia chat pred
+mu v chate len poďakuje – bez odkazu na jeho kanál. Cooldowny chránia chat pred
 spamom pri follow botting vlne aj opakovanom follow/unfollow.</p>
-<label class="switch"><input type="checkbox" id="follow-so-enabled"> Follow shoutout zapnutý</label>
-<label>Text ({user} = follower, {url} = odkaz na jeho kanál)</label>
+<label class="switch"><input type="checkbox" id="follow-so-enabled"> Poďakovanie pri followe zapnuté</label>
+<label>Text ({user} = follower)</label>
 <input id="follow-so-message">
-<div class="row"><div><label>Cooldown medzi shoutoutmi (s)</label><input type="number" id="follow-so-cd"></div>
+<div class="row"><div><label>Cooldown medzi poďakovaniami (s)</label><input type="number" id="follow-so-cd"></div>
 <div><label>Cooldown na toho istého človeka (s)</label><input type="number" id="follow-so-user-cd"></div></div></section>
 
 <section class="card"><h2>🔔 Kick notifikácie</h2>
@@ -583,10 +596,10 @@ oznámi až po skončení animácie.</p>
 
 <div class="panel" id="panel-widgety">
 <section class="card"><h2>🧩 Widgety</h2>
-<p class="muted">Widgety sa vedia spúšťať <b>zároveň s botom</b> a pri jeho vypnutí
-sa ukončia spolu s ním. Každý widget zostáva samostatný vo vlastnom priečinku –
-funguje aj bez bota cez jeho <code>start-windows.bat</code> a nič netreba znova
-nastavovať. Ak widget už beží, bot druhú kópiu nespustí.</p>
+<p class="muted">Všetko je súčasťou jednej inštalácie N1GHT Bot a žije
+priamo v priečinku bota – Spotify widget je zabudovaný v appke, netreba
+nič sťahovať, rozbaľovať ani nastavovať cestu. Widgety sa spúšťajú
+<b>zároveň s botom</b> a pri jeho vypnutí sa ukončia spolu s ním.</p>
 
 <div class="item"><b>🎵 Spotify widget</b> <span id="widget-spotify-status" class="badge">…</span>
 <p class="muted">Now playing pre OBS – Browser Source
@@ -594,9 +607,10 @@ nastavovať. Ak widget už beží, bot druhú kópiu nespustí.</p>
 <span id="widget-spotify-found"></span></p>
 <label class="switch"><input type="checkbox" id="widget-spotify-autostart"
  onchange="saveWidgetSettings('spotify')"> Spúšťať Spotify widget spolu s botom</label>
-<label>Cesta k priečinku widgetu (prázdne = nájsť automaticky vedľa priečinka bota)</label>
-<input id="widget-spotify-path" placeholder="napr. C:\Users\...\spotify-widget"
- onchange="saveWidgetSettings('spotify')">
+<p class="muted">Nastavenie Spotify je v priečinku bota v
+<code>spotify-widget</code>. Staré nastavenie zo samostatného priečinka
+sa pri aktualizácii prenesie samo, pripojenie ostane funkčné.</p>
+<input type="hidden" id="widget-spotify-path" value="">
 <div style="margin:12px 0">
 <button id="widget-spotify-start" onclick="widgetAction('spotify','start')">Spustiť</button>
 <button class="ghost" id="widget-spotify-stop" onclick="widgetAction('spotify','stop')">Zastaviť</button>
@@ -660,42 +674,88 @@ Ukážka: <code>http://127.0.0.1:8765/outro?demo=1</code>.</p>
 
 <div class="panel" id="panel-discord">
 <section class="card"><h2>💬 Discord modul</h2>
-<p class="muted">Vlastný Discord bot pre tvoj server: uvítanie nových členov,
-live oznámenia pre tvoje Kick/Twitch/YouTube kanály a príkazy
-(<b>!ping</b> + tvoje vlastné príkazy zo stream bota).
+<p class="muted">Vlastný Discord bot pre tvoj server: uvítanie a rozlúčka členov,
+live oznámenia pre tvoje Kick/Twitch/YouTube kanály, príkazy a jednoduchá moderácia.
 <b>Beží len keď beží táto appka na PC</b> – keď appku zavrieš, Discord bot
 bude offline. Token ostáva len lokálne v <code>.env</code> vedľa appky.</p>
 <p>Stav: <span id="discord-status" class="badge">…</span></p>
+<details><summary><b>Návod na vytvorenie Discord bota</b></summary>
 <ol>
 <li>Choď na <b>discord.com/developers/applications</b> → <b>New Application</b>, pomenuj ju napr. N1GHT Bot.</li>
 <li>Vľavo <b>Bot</b> → <b>Add Bot</b> → <b>Reset Token</b> a token skopíruj.</li>
 <li>Na tej istej stránke zapni <b>Server Members Intent</b> a <b>Message Content Intent</b> (bez nich nefunguje uvítanie a príkazy).</li>
 <li>V kategórii <b>Setup</b> vlož <b>Discord Application ID</b> (General Information) a <b>Discord bot token</b>, ulož.</li>
 <li>Nižšie klikni <b>Pozvať bota na server</b>, vyber svoj server a potvrď oprávnenia.</li>
-<li>Tu zapni modul, klikni <b>Načítať servery a kanály</b>, vyber kanály a klikni <b>Uložiť nastavenia</b>.</li>
-</ol>
+<li>Tu zapni modul, klikni <b>Načítať servery a kanály</b>, vyber kanály a roly zo zoznamov a klikni <b>Uložiť nastavenia</b>.</li>
+</ol></details>
 <div style="margin:10px 0">
 <button class="ghost" id="discord-invite" onclick="openDiscordInvite()">Pozvať bota na server</button>
 <button class="ghost" onclick="refreshDiscord()">Načítať servery a kanály</button>
 <span id="discord-msg" class="muted"></span></div>
 <div id="discord-guilds" class="muted"></div>
 <label class="switch"><input type="checkbox" id="discord-enabled"> Discord modul zapnutý</label>
-<h3>👋 Uvítanie nových členov</h3>
+
+<div class="subcard"><h3>👋 Uvítanie nových členov</h3>
 <label class="switch"><input type="checkbox" id="discord-welcome-on"> Uvítanie zapnuté</label>
-<div class="row"><div><label>Kanál uvítania (ID)</label><input id="discord-welcome-channel" placeholder="ID kanála z výpisu vyššie"></div>
-<div><label>Text ({user} = označenie člena)</label><input id="discord-welcome-message"></div></div>
-<h3>🔴 Live oznámenia</h3>
+<div class="row"><div><label>Kanál uvítania</label>
+<select id="discord-welcome-channel-select" onchange="discordPick('discord-welcome-channel',this.value)"></select>
+<input id="discord-welcome-channel" placeholder="ID kanála"></div>
+<div><label>Text ({user}, {username}, {server}, {member_count})</label><input id="discord-welcome-message"></div></div>
+<label class="switch"><input type="checkbox" id="discord-welcome-embed"> Poslať ako embed (karta s nadpisom a farbou)</label>
+<div class="row"><div><label>Nadpis embedu</label><input id="discord-welcome-title"></div>
+<div><label>Farba embedu</label><input type="color" id="discord-welcome-color"></div></div>
+<div class="row"><div><label>Pätička embedu</label><input id="discord-welcome-footer"></div>
+<div><label>Automatická rola novému členovi</label>
+<select id="discord-welcome-role-select" onchange="discordPick('discord-welcome-role',this.value)"></select>
+<input id="discord-welcome-role" placeholder="ID roly (prázdne = žiadna)"></div></div>
+<p class="muted">Automatická rola potrebuje oprávnenie Manage Roles a rola bota musí byť v zozname rolí nad prideľovanou rolou.</p>
+<label class="switch"><input type="checkbox" id="discord-welcome-dm-on"> Poslať novému členovi aj súkromnú správu (DM)</label>
+<label>Text DM ({username}, {server})</label><input id="discord-welcome-dm-message">
+<div style="margin-top:10px"><button class="ghost" onclick="testDiscord('welcome')">Poslať testovacie uvítanie</button></div>
+</div>
+
+<div class="subcard"><h3>👋 Rozlúčka pri odchode člena</h3>
+<label class="switch"><input type="checkbox" id="discord-goodbye-on"> Rozlúčka zapnutá</label>
+<div class="row"><div><label>Kanál rozlúčky</label>
+<select id="discord-goodbye-channel-select" onchange="discordPick('discord-goodbye-channel',this.value)"></select>
+<input id="discord-goodbye-channel" placeholder="ID kanála (prázdne = kanál uvítania)"></div>
+<div><label>Text ({username}, {server})</label><input id="discord-goodbye-message"></div></div>
+</div>
+
+<div class="subcard"><h3>🔴 Live oznámenia</h3>
 <label class="switch"><input type="checkbox" id="discord-live-on"> Live oznámenia zapnuté</label>
 <div id="discord-live-plats"></div>
-<div class="row"><div><label>Kanál oznámení (ID)</label><input id="discord-live-channel" placeholder="ID kanála z výpisu vyššie"></div>
+<div class="row"><div><label>Kanál oznámení</label>
+<select id="discord-live-channel-select" onchange="discordPick('discord-live-channel',this.value)"></select>
+<input id="discord-live-channel" placeholder="ID kanála"></div>
 <div><label>Text ({channel}, {platform}, {url}, {title})</label><input id="discord-live-message"></div></div>
-<div class="row"><div><label class="switch"><input type="checkbox" id="discord-live-ping"> Pingnúť rolu pri live</label></div>
-<div><label>ID roly (Discord: Nastavenia servera → Roly → pravý klik → Kopírovať ID, treba Developer Mode)</label>
-<input id="discord-live-role" placeholder="ID roly"></div></div>
-<h3>🎮 Príkazy</h3>
+<div class="row"><div><label class="switch"><input type="checkbox" id="discord-live-ping"> Pingnúť rolu pri live</label>
+<select id="discord-live-role-select" onchange="discordPick('discord-live-role',this.value)"></select>
+<input id="discord-live-role" placeholder="ID roly"></div>
+<div><label>Farba embedu (prázdne = farba platformy)</label><input type="color" id="discord-live-color">
+<label class="switch"><input type="checkbox" id="discord-live-color-on"> Použiť vlastnú farbu</label></div></div>
+<div class="row"><div><label>Pätička embedu</label><input id="discord-live-footer"></div>
+<div><label>Cooldown oznámení tej istej platformy (minúty)</label><input type="number" id="discord-live-cooldown" min="0" max="1440"></div></div>
+<div style="margin-top:10px"><button class="ghost" onclick="testDiscord('live')">Poslať testovacie live oznámenie</button></div>
+</div>
+
+<div class="subcard"><h3>🎮 Príkazy</h3>
 <label class="switch"><input type="checkbox" id="discord-commands-on"> Príkazy zapnuté (!ping, !help + vlastné príkazy)</label>
-<label>Prefix príkazov</label><input id="discord-prefix" maxlength="3" style="max-width:120px">
-<div style="margin-top:12px"><button class="ghost" onclick="testDiscord()">Poslať testovaciu správu do kanála oznámení</button></div>
+<div class="row"><div><label>Prefix príkazov</label><input id="discord-prefix" maxlength="3" style="max-width:120px"></div>
+<div><label>Cooldown príkazov na človeka (sekundy)</label><input type="number" id="discord-commands-cooldown" min="0" max="3600"></div></div>
+<label>Povolené kanály pre príkazy (ID oddelené čiarkou, prázdne = všetky)</label>
+<input id="discord-commands-channels" placeholder="napr. 123456789, 987654321">
+<label class="switch"><input type="checkbox" id="discord-commands-mention"> Označiť autora v odpovedi</label>
+<label class="switch"><input type="checkbox" id="discord-commands-delete"> Zmazať príkazovú správu po odpovedi (treba Manage Messages)</label>
+</div>
+
+<div class="subcard"><h3>🛡️ Moderácia Discordu</h3>
+<label class="switch"><input type="checkbox" id="discord-mod-on"> Moderácia zapnutá (predvolene vypnutá)</label>
+<label>Zakázané slová (oddeľ čiarkou)</label><input id="discord-mod-words">
+<label class="switch"><input type="checkbox" id="discord-mod-links"> Blokovať linky</label>
+<label>Text upozornenia ({user}, {username})</label><input id="discord-mod-warning">
+<p class="muted">Správa porušujúca pravidlá sa zmaže a autor dostane upozornenie. Treba oprávnenie Manage Messages.</p>
+</div>
 </section>
 </div>
 
@@ -997,10 +1057,16 @@ klikni Importovať, appku zavri a znova otvor. Potom môžeš starý priečinok 
 
 <div class="panel" id="panel-analytika">
 <section class="card"><h2>📈 Analytika streamu</h2>
-<p class="muted">Diváci, followeri, najaktívnejší ľudia v chate a najpoužívanejšie
-príkazy. Dáta sa ukladajú len lokálne na tvojom PC.</p>
-<label>Obdobie (dni)</label><input type="number" id="analytics-days" value="30" min="1" max="365" style="max-width:140px">
-<button class="ghost" onclick="loadAnalytics()">Obnoviť</button>
+<p class="muted">Detailné štatistiky: aktivita chatu, príkazy, followeri, diváci,
+najaktívnejší ľudia a porovnanie s predchádzajúcim obdobím. Dáta sa ukladajú
+len lokálne na tvojom PC. Rýchly sumár nájdeš v Prehľade.</p>
+<div class="period-btns" id="analytics-periods">
+<button type="button" class="ghost" data-days="7" onclick="setAnalyticsDays(7)">7 dní</button>
+<button type="button" class="ghost active" data-days="30" onclick="setAnalyticsDays(30)">30 dní</button>
+<button type="button" class="ghost" data-days="90" onclick="setAnalyticsDays(90)">90 dní</button>
+<button type="button" class="ghost" onclick="loadAnalytics()">🔄 Obnoviť</button>
+</div>
+<input type="hidden" id="analytics-days" value="30">
 <div id="analytics-result" style="margin-top:12px">Načítavam…</div></section>
 </div>
 <div class="panel" id="panel-planovac">
@@ -1014,7 +1080,24 @@ a do Discord modulu (60 a 15 minút pred začiatkom).</p>
 <div id="sched-list" style="margin-top:12px">Načítavam…</div></section>
 </div>
 <div class="panel" id="panel-logy">
-<section class="card"><h2>📋 Logy</h2><div id="logs"></div></section>
+<section class="card"><h2>📋 Logy</h2>
+<p class="muted">Logy sa zobrazujú v jazyku, ktorý máš nastavený v appke.
+Mená divákov a názvy streamov sa neprekladajú.</p>
+<div class="log-toolbar">
+<input id="log-search" placeholder="Hľadať v logoch…" oninput="renderLogs()">
+<select id="log-filter" onchange="renderLogs()">
+<option value="">Všetky logy</option>
+<option value="chyba">Len chyby</option>
+<option value="discord">Discord</option>
+<option value="twitch">Twitch</option>
+<option value="kick">Kick</option>
+<option value="youtube">YouTube</option>
+</select>
+<label class="switch"><input type="checkbox" id="log-autoscroll" checked> Automaticky posúvať nadol</label>
+<button type="button" class="ghost" onclick="copyLogs()">Kopírovať logy</button>
+<span class="muted" id="log-msg"></span>
+</div>
+<div id="logs"></div></section>
 </div>
 
 <div class="savebar" id="savebar"><button onclick="save()">Uložiť nastavenia</button>
@@ -1139,6 +1222,7 @@ function showTab(name){
  if(name==='logy') $('logs').scrollTop=1e9;
  if(name==='chat') loadChatFeed(true);
  if(name==='prehlad') loadOverview();
+ if(name==='analytika'&&typeof loadAnalytics==='function') loadAnalytics();
 }
 window.addEventListener('hashchange',()=>showTab(location.hash.slice(1)));
 
@@ -1213,6 +1297,28 @@ async function load(){
  $('discord-live-role').value=dc.live_role_id||'';
  $('discord-commands-on').checked=dc.commands_enabled!==false;
  $('discord-prefix').value=dc.prefix||'!';
+ $('discord-welcome-embed').checked=!!dc.welcome_embed;
+ $('discord-welcome-title').value=dc.welcome_title||'👋 Nový člen';
+ $('discord-welcome-color').value=dc.welcome_color||'#e11d48';
+ $('discord-welcome-footer').value=dc.welcome_footer||'N1GHT Bot';
+ $('discord-welcome-role').value=dc.welcome_role_id||'';
+ $('discord-welcome-dm-on').checked=!!dc.welcome_dm_enabled;
+ $('discord-welcome-dm-message').value=dc.welcome_dm_message||'Vitaj na serveri {server}, {username}! 🌙';
+ $('discord-goodbye-on').checked=!!dc.goodbye_enabled;
+ $('discord-goodbye-channel').value=dc.goodbye_channel_id||'';
+ $('discord-goodbye-message').value=dc.goodbye_message||'{username} opustil server. 👋';
+ $('discord-live-color-on').checked=!!dc.live_color;
+ $('discord-live-color').value=dc.live_color||'#e11d48';
+ $('discord-live-footer').value=dc.live_footer||'N1GHT Bot';
+ $('discord-live-cooldown').value=dc.live_cooldown_minutes??30;
+ $('discord-commands-cooldown').value=dc.commands_cooldown_seconds??3;
+ $('discord-commands-channels').value=dc.commands_channel_ids||'';
+ $('discord-commands-mention').checked=dc.commands_mention_user!==false;
+ $('discord-commands-delete').checked=!!dc.commands_delete_trigger;
+ $('discord-mod-on').checked=!!dc.moderation_enabled;
+ $('discord-mod-words').value=dc.moderation_banned_words||'';
+ $('discord-mod-links').checked=!!dc.moderation_block_links;
+ $('discord-mod-warning').value=dc.moderation_warning||'{user}, táto správa porušuje pravidlá servera.';
  $('tunnel-autostart').checked=(cfg.tunnel||{}).autostart!==false;
  const w=(cfg.widgets||{}).spotify||{};
  $('widget-spotify-autostart').checked=!!w.autostart;$('widget-spotify-path').value=w.path||'';
@@ -1344,7 +1450,28 @@ function collect(){
   live_ping_role:$('discord-live-ping').checked,
   live_role_id:$('discord-live-role').value.trim(),
   commands_enabled:$('discord-commands-on').checked,
-  prefix:$('discord-prefix').value.trim()||'!'};
+  prefix:$('discord-prefix').value.trim()||'!',
+  welcome_embed:$('discord-welcome-embed').checked,
+  welcome_title:$('discord-welcome-title').value.trim(),
+  welcome_color:$('discord-welcome-color').value,
+  welcome_footer:$('discord-welcome-footer').value.trim(),
+  welcome_role_id:$('discord-welcome-role').value.trim(),
+  welcome_dm_enabled:$('discord-welcome-dm-on').checked,
+  welcome_dm_message:$('discord-welcome-dm-message').value.trim(),
+  goodbye_enabled:$('discord-goodbye-on').checked,
+  goodbye_channel_id:$('discord-goodbye-channel').value.trim(),
+  goodbye_message:$('discord-goodbye-message').value.trim(),
+  live_color:$('discord-live-color-on').checked?$('discord-live-color').value:'',
+  live_footer:$('discord-live-footer').value.trim(),
+  live_cooldown_minutes:+$('discord-live-cooldown').value||0,
+  commands_cooldown_seconds:+$('discord-commands-cooldown').value||0,
+  commands_channel_ids:$('discord-commands-channels').value.trim(),
+  commands_mention_user:$('discord-commands-mention').checked,
+  commands_delete_trigger:$('discord-commands-delete').checked,
+  moderation_enabled:$('discord-mod-on').checked,
+  moderation_banned_words:$('discord-mod-words').value.trim(),
+  moderation_block_links:$('discord-mod-links').checked,
+  moderation_warning:$('discord-mod-warning').value.trim()};
  cfg.tunnel={autostart:$('tunnel-autostart').checked};
  cfg.widgets=cfg.widgets||{};
  cfg.widgets.spotify={autostart:$('widget-spotify-autostart').checked,
@@ -1426,7 +1553,7 @@ async function refreshStatus(){try{const s=await (await fetch('/api/status')).js
  renderOutro(s.outro);
  const q=(s.interactive||{}).song_queue||[];
  $('sr-status').textContent=q.length?('Fronta: '+q.map((x,i)=>`${i+1}. ${x.title} (@${x.user})`).join(' · ')):'Fronta je prázdna.';
- $('logs').textContent=s.logs.join('\n')||'Zatiaľ žiadne logy.';$('logs').scrollTop=1e9}catch(e){}}
+ window.__logs=s.logs||[];renderLogs()}catch(e){}}
 
 function escHtml(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function renderShopPurchases(list){
@@ -1523,7 +1650,7 @@ function renderWidgets(widgets){
  const w=widgets.spotify; if(!w) return;
  const labels={running:'beží',external:'beží (mimo bota)',stopped:'nebeží',not_found:'nenájdený'};
  $('widget-spotify-status').textContent=labels[w.state]||w.state;
- $('widget-spotify-found').textContent=w.found_dir?('Priečinok: '+w.found_dir):'';
+ $('widget-spotify-found').textContent=w.bundled?'Zabudovaný v appke, priečinok: spotify-widget v priečinku bota.':(w.found_dir?('Priečinok: '+w.found_dir):'');
  if(!$('widget-spotify-msg').dataset.sticky)
   $('widget-spotify-msg').textContent=w.detail||'';
  $('widget-spotify-start').disabled=(w.state==='running'||w.state==='external');
@@ -1805,15 +1932,28 @@ function renderDiscord(d){
  $('discord-invite').disabled=!discordInviteUrl;
  if(d.guilds&&d.guilds.length) renderDiscordGuilds(d.guilds);
 }
+function discordPick(inputId,value){if(value)$(inputId).value=value;
+ $('discord-msg').textContent='Nastavené, nezabudni Uložiť nastavenia.';}
+function fillDiscordSelect(id,items,current,emptyLabel){
+ const el=$(id);if(!el)return;
+ el.innerHTML=`<option value="">${escHtml(emptyLabel)}</option>`+
+  items.map(x=>`<option value="${escHtml(x.id)}">${escHtml(x.label)}</option>`).join('');
+ if(current)el.value=current;
+}
 function renderDiscordGuilds(guilds){
+ const channels=[],roles=[];
+ guilds.forEach(g=>{
+  (g.channels||[]).forEach(c=>channels.push({id:c.id,label:g.name+' · #'+c.name}));
+  (g.roles||[]).forEach(r=>roles.push({id:r.id,label:g.name+' · @'+r.name}));
+ });
+ fillDiscordSelect('discord-welcome-channel-select',channels,$('discord-welcome-channel').value,'Vyber kanál zo zoznamu');
+ fillDiscordSelect('discord-goodbye-channel-select',channels,$('discord-goodbye-channel').value,'Vyber kanál zo zoznamu');
+ fillDiscordSelect('discord-live-channel-select',channels,$('discord-live-channel').value,'Vyber kanál zo zoznamu');
+ fillDiscordSelect('discord-welcome-role-select',roles,$('discord-welcome-role').value,'Žiadna automatická rola');
+ fillDiscordSelect('discord-live-role-select',roles,$('discord-live-role').value,'Vyber rolu zo zoznamu');
  $('discord-guilds').innerHTML=guilds.map(g=>
-  `<div class="item"><b>${escHtml(g.name)}</b><br>`+
-  (g.channels||[]).map(c=>`#${escHtml(c.name)} – <code>${escHtml(c.id)}</code>
-   <button type="button" class="ghost" style="padding:2px 8px"
-    onclick="setDiscordChannel('${escHtml(c.id)}')">použiť pre oznámenia</button>
-   <button type="button" class="ghost" style="padding:2px 8px"
-    onclick="setDiscordWelcomeChannel('${escHtml(c.id)}')">použiť pre uvítanie</button>`).join('<br>')
-  +'</div>').join('');
+  `<div class="item"><b>${escHtml(g.name)}</b> <span class="muted">`+
+  `${(g.channels||[]).length} kanálov · ${(g.roles||[]).length} rolí</span></div>`).join('');
 }
 function setDiscordChannel(id){$('discord-live-channel').value=id;
  $('discord-msg').textContent='Kanál oznámení nastavený, nezabudni Uložiť nastavenia.';}
@@ -1831,12 +1971,15 @@ async function refreshDiscord(){
  $('discord-msg').textContent=r.discord&&r.discord.guilds&&r.discord.guilds.length
   ?'Servery načítané, vyber kanály tlačidlami.':'Žiadny server – skontroluj token a či je bot pozvaný na server.';
 }
-async function testDiscord(){
- const channel_id=$('discord-live-channel').value.trim();
- if(!channel_id){$('discord-msg').textContent='Najprv vyplň ID kanála oznámení.';return;}
+async function testDiscord(kind){
+ kind=kind||'live';
+ const channel_id=kind==='welcome'?$('discord-welcome-channel').value.trim()
+  :$('discord-live-channel').value.trim();
+ if(!channel_id){$('discord-msg').textContent='Najprv vyplň ID kanála.';return;}
+ $('discord-msg').textContent='Posielam test… (použije uložené nastavenia)';
  const r=await (await fetch('/api/discord/test',{method:'POST',
   headers:{'Content-Type':'application/json'},
-  body:JSON.stringify({channel_id})})).json();
+  body:JSON.stringify({channel_id,kind})})).json();
  $('discord-msg').textContent=r.message||'';
  renderDiscord(r.discord);
 }
@@ -2007,6 +2150,28 @@ async function loadPatchNotes(){
  }catch(e){}
 }
 
+// ---- Logy: vyhľadávanie, filter, kopírovanie (jazyk zo servera) ----
+function renderLogs(){
+ const el=$('logs');if(!el)return;
+ const all=window.__logs||[];
+ const query=($('log-search')?.value||'').trim().toLowerCase();
+ const filter=$('log-filter')?.value||'';
+ let lines=all.filter(line=>{
+  const low=line.toLowerCase();
+  if(query&&!low.includes(query))return false;
+  if(filter==='chyba')return /chyba|zlyhal|nepodarilo|error|failed/.test(low);
+  if(filter)return low.includes('['+filter+']')||low.includes(filter);
+  return true;
+ });
+ el.textContent=lines.join('\n')||'Zatiaľ žiadne logy.';
+ if($('log-autoscroll')?.checked)el.scrollTop=1e9;
+}
+async function copyLogs(){
+ const text=$('logs')?.textContent||'';
+ try{await navigator.clipboard.writeText(text);
+  $('log-msg').textContent='Logy skopírované.';}
+ catch(e){$('log-msg').textContent='Kopírovanie zlyhalo.';}
+}
 // ---- 1.3.0: mobilné rýchle akcie, demo, záloha, analytika,
 // plánovač, diagnostika a vlastná farba akcentu ----
 function applyAccent(color){
@@ -2099,18 +2264,70 @@ function barChart(rows){
   <span style="display:block;height:16px;width:${Math.round(r.value/max*100)}%;background:var(--red)"></span></span>
   <b>${r.value}</b></div>`).join('');
 }
+function setAnalyticsDays(days){
+ $('analytics-days').value=days;
+ document.querySelectorAll('#analytics-periods [data-days]').forEach(b=>
+  b.classList.toggle('active',+b.dataset.days===days));
+ loadAnalytics();
+}
+function deltaText(value){
+ if(value===null||value===undefined)return 'bez porovnania';
+ const sign=value>0?'+':'';
+ return sign+value+' % oproti predchádzajúcemu obdobiu';
+}
+function rankTable(rows,empty){
+ if(!rows.length)return `<p class="muted">${escHtml(empty)}</p>`;
+ return '<table class="rank-table">'+rows.map((r,i)=>
+  `<tr><td>${i+1}. ${escHtml(r.label)}</td><td>${escHtml(String(r.value))}</td></tr>`).join('')+'</table>';
+}
 async function loadAnalytics(){
  const el=$('analytics-result');if(!el)return;
  const days=+$('analytics-days').value||30;
  try{
   const d=await (await fetch('/api/analytics?days='+days)).json();
-  const t=d.totals||{};
-  el.innerHTML=
-   '<h3>👥 Najaktívnejší v chate</h3>'+barChart((d.top_chatters||[]).map(x=>({label:x.user+' ('+x.platform+')',value:x.messages})))+
-   '<h3>💬 Najpoužívanejšie príkazy</h3>'+barChart((d.top_commands||[]).map(x=>({label:'!'+x.command,value:x.count})))+
-   '<h3>💜 Followeri (denné hodnoty)</h3>'+barChart((d.followers_series||[]).map(x=>({label:x.date+' '+x.platform,value:x.followers})))+
-   '<h3>👀 Diváci (denné maximum)</h3>'+barChart((d.viewers_series||[]).map(x=>({label:x.date+' '+x.platform,value:x.viewers})))+
-   `<p class="muted">Správ v chate: ${t.chat_messages||0} · príkazov: ${t.commands||0} · unikátnych ľudí: ${t.unique_chatters||0}</p>`;
+  const t=d.totals||{},ins=d.insights||{},ch=ins.change_percent||{};
+  if(!ins.has_data){
+   el.innerHTML='<div class="empty-state"><b>Zatiaľ tu nie sú žiadne dáta.</b><br>'
+    +'Keď bot zaznamená správy z chatu, príkazy alebo followerov, analytika sa ukáže tu.</div>';
+   return;
+  }
+  const weekdays=['Pondelok','Utorok','Streda','Štvrtok','Piatok','Sobota','Nedeľa'];
+  let html='<div class="kpi-grid">'
+   +kpiCard('Správy v chate',t.chat_messages||0,deltaText(ch.chat_messages))
+   +kpiCard('Príkazy',t.commands||0,deltaText(ch.commands))
+   +kpiCard('Unikátni ľudia v chate',t.unique_chatters||0,'za '+days+' dní')
+   +kpiCard('Priemer správ za deň',ins.avg_messages_per_day||0,'za '+days+' dní')
+   +kpiCard('Nové followy',(d.event_totals||{}).follow||0,deltaText(ch.follow))
+   +kpiCard('Nové suby',(d.event_totals||{}).sub||0,deltaText(ch.sub))
+   +kpiCard('Priemerný počet divákov',ins.viewers_avg||0,'maximum '+(ins.viewers_max||0))
+   +kpiCard('Príkazy na 100 správ',ins.commands_per_100_messages||0,'aktivita chatu')
+   +'</div>';
+  if(ins.best_day&&ins.best_day.chat_messages){
+   html+=`<p class="muted">Najaktívnejší deň: <b>${escHtml(ins.best_day.date)}</b> (${ins.best_day.chat_messages} správ)</p>`;
+  }
+  html+='<div class="chart-grid">'
+   +'<div><h3>💬 Aktivita chatu po dňoch</h3>'+dayBars(d.daily,'chat_messages')+'</div>'
+   +'<div><h3>🕐 Aktivita podľa hodiny dňa</h3>'
+   +dayBars((ins.hourly||[]).map(x=>({date:x.hour+':00',value:x.chat_messages})),'value')+'</div>'
+   +'<div><h3>📅 Aktivita podľa dňa v týždni</h3>'
+   +barChart((ins.weekday||[]).map(x=>({label:weekdays[x.weekday],value:x.chat_messages})))+'</div>'
+   +'<div><h3>🌐 Platformy</h3>'
+   +rankTable((ins.platforms||[]).map(x=>({label:x.platform+' · '+x.share_percent+' %',value:x.chat_messages+' správ'})),'Zatiaľ žiadne dáta o platformách.')
+   +'</div></div>';
+  html+='<div class="chart-grid">'
+   +'<div><h3>👥 Najaktívnejší v chate</h3>'
+   +rankTable((d.top_chatters||[]).map(x=>({label:x.user+' ('+x.platform+')',value:x.messages})),'Zatiaľ nikto nenapísal do chatu.')
+   +'</div><div><h3>💬 Najpoužívanejšie príkazy</h3>'
+   +rankTable((d.top_commands||[]).map(x=>({label:'!'+x.command,value:x.count})),'Zatiaľ žiadny príkaz.')
+   +'</div><div><h3>💜 Followeri</h3>'
+   +rankTable(Object.entries(d.followers_latest||{}).map(([platform,value])=>{
+      const delta=(ins.followers_delta_by_platform||{})[platform];
+      return {label:platform+(delta!==undefined?' ('+(delta>0?'+':'')+delta+')':''),value};
+     }),'Zatiaľ žiadne dáta o followeroch.')
+   +'</div><div><h3>👀 Diváci (denné maximum)</h3>'
+   +barChart((d.viewers_series||[]).slice(-14).map(x=>({label:x.date+' '+x.platform,value:x.viewers})))
+   +'</div></div>';
+  el.innerHTML=html;
  }catch(e){el.textContent='Analytiku sa nepodarilo načítať.';}
 }
 async function loadScheduler(){
@@ -2421,72 +2638,36 @@ async function loadOverview(){
   const k=d.kpi||{};
   if(!d.has_data){
    el.innerHTML='<div class="empty-state"><b>Zatiaľ tu nie sú žiadne štatistiky.</b><br>'
-    +'Keď bot zaznamená správy z chatu, followerov, giveaway alebo si naplánuješ stream v Plánovači, sumár sa ukáže tu. Štatistiky YouTube videí sa ukážu po pripojení YouTube a kontrole v kategórii YouTube.</div>';
+    +'Keď bot zaznamená správy z chatu, followerov alebo giveaway, sumár sa ukáže tu.</div>';
    return;
   }
+  // Clean Prehľad: len hlavné čísla a jeden graf. Detail je v Analytike,
+  // prázdne sekcie sa nezobrazujú.
   const delta=(k.followers_delta>0?'+':'')+(k.followers_delta||0);
   let html='<div class="kpi-grid">'
    +kpiCard('Správy v chate',k.chat_messages||0,'za '+days+' dní')
-   +kpiCard('Príkazy',k.commands||0,'za '+days+' dní')
-   +kpiCard('Unikátni diváci v chate',k.unique_chatters||0,'za '+days+' dní')
    +kpiCard('Followeri spolu',k.followers||0,'zmena '+delta)
    +kpiCard('Nové followy',k.follows||0,'za '+days+' dní')
    +kpiCard('Nové suby',k.subs||0,'za '+days+' dní')
-   +kpiCard('Raidy',k.raids||0,'za '+days+' dní')
    +kpiCard('Max. divákov',k.max_viewers||0,'za '+days+' dní')
-   +kpiCard('Body v obehu',k.points_total||0,(k.points_users||0)+' divákov s bodmi')
    +kpiCard('Giveaway',k.giveaways||0,'spolu '+(k.giveaways_total||0))
    +'</div>';
-  html+='<div class="chart-grid"><div><h3>💬 Aktivita chatu po dňoch</h3>'
-   +dayBars(d.daily,'chat_messages')
-   +'<p class="muted">Správy v chate za jednotlivé dni.</p></div>'
-   +'<div><h3>💜 Followeri po dňoch</h3>'
-   +(((d.followers||{}).series||[]).length
-     ?dayBars((d.followers.series||[]).map(r=>({date:r.date,value:r.followers})),'value')
-     :'<p class="muted">Zatiaľ žiadne dáta o followeroch.</p>')
-   +'<p class="muted">Počet followerov podľa denných záznamov.</p></div>'
-   +'<div><h3>🎮 Najpoužívanejšie príkazy</h3>'
-   +barChart((d.top_commands||[]).map(x=>({label:'!'+x.command,value:x.count})))
-   +'</div><div><h3>👥 Najaktívnejší v chate</h3>'
-   +barChart((d.top_chatters||[]).map(x=>({label:x.user+' ('+x.platform+')',value:x.messages})))
-   +'</div></div>';
-  const streams=d.streams||[];
-  html+='<h3>🎬 Posledné a plánované streamy</h3>';
+  html+='<h3>💬 Aktivita chatu po dňoch</h3>'+dayBars(d.daily,'chat_messages')
+   +'<p class="muted clean-note">Detailné grafy, najaktívnejší ľudia a príkazy nájdeš v kategórii Analytika.</p>';
+  const streams=(d.streams||[]).slice(0,5);
   if(streams.length){
-   html+=streams.map(st=>'<div class="item"><b>'
+   html+='<h3>🎬 Posledné a plánované streamy</h3>'+streams.map(st=>'<div class="item"><b>'
     +escHtml(st.title||'Stream bez názvu')+'</b> <span class="muted">'
     +escHtml(String(st.starts_at||'').replace('T',' ').slice(0,16))
     +(st.platforms&&st.platforms.length?' · '+escHtml(st.platforms.join(', ')):'')
     +'</span> <span class="badge">'+(st.upcoming?'plánovaný':'prebehol')+'</span></div>').join('');
-  }else{
-   html+='<div class="empty-state">Zatiaľ tu nie sú žiadne streamy ani videá. Naplánuj si stream v kategórii Plánovač a ukáže sa tu. Videá z platforiem appka zatiaľ neťahá.</div>';
-  }
-  const gw=(d.giveaway||{}).recent||[];
-  if(gw.length){
-   html+='<h3>🎁 Posledné giveaway</h3>'+gw.map(g=>'<div class="item"><b>'
-    +escHtml(g.prize||'Giveaway')+'</b> <span class="muted">vyhral @'
-    +escHtml(g.winner||'?')+' ('+escHtml(g.platform||'')+'), účastníkov: '
-    +(g.entrants||0)+' · '+escHtml(g.time||'')+'</span></div>').join('');
-  }
-  const top=(d.points||{}).top||[];
-  if(top.length){
-   html+='<h3>⭐ Najviac bodov</h3>'
-    +barChart(top.map(x=>({label:x.user+' ('+x.platform+')',value:x.points})));
   }
   const yt=d.youtube||{};
-  html+='<h3>▶️ YouTube videá</h3>';
   if(yt.has_data){
-   html+='<div class="kpi-grid">'
+   html+='<h3>▶️ YouTube</h3><div class="kpi-grid">'
     +kpiCard('Odberatelia YouTube',yt.subscriber_count??'—',yt.channel_title||'')
     +kpiCard('Zobrazenia kanála',yt.view_count??'—','spolu')
     +kpiCard('Videá na kanáli',yt.video_count??'—','spolu')+'</div>';
-   html+=(yt.videos||[]).map(v=>'<div class="item"><b>'+escHtml(v.title||'Video')+'</b> <span class="muted">'
-    +(v.view_count!=null?v.view_count+' zobrazení':'')
-    +(v.like_count!=null?' · '+v.like_count+' páči sa mi':'')
-    +(v.comment_count!=null?' · '+v.comment_count+' komentárov':'')
-    +'</span></div>').join('');
-  }else{
-   html+='<div class="empty-state">YouTube štatistiky zatiaľ nie sú. Pripoj YouTube v Pripojení platforiem a spusti kontrolu v kategórii YouTube.</div>';
   }
   el.innerHTML=html;
  }catch(e){

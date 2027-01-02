@@ -197,6 +197,12 @@ class AnalyticsStore:
                         "stream_start": 0, "stream_end": 0}
         daily_events: dict[date, dict] = {}
         recent_streams: list[dict] = []
+        hourly = [0] * 24          # správy podľa hodiny dňa
+        weekday = [0] * 7          # správy podľa dňa v týždni (Po=0)
+        prev = {"chat_messages": 0, "commands": 0, "follow": 0,
+                "sub": 0, "raid": 0, "stream_start": 0}
+        prev_since = since - timedelta(days=days)
+        viewers_values: list[int] = []
 
         for ts, event in self._events():
             platform = str(event.get("platform") or "")
@@ -214,6 +220,15 @@ class AnalyticsStore:
                     target[platform] = (ts, int(value))
 
             day = ts.date()
+            if prev_since <= day < since:
+                count0 = event.get("count", 1)
+                count0 = int(count0) if isinstance(
+                    count0, (int, float)) else 1
+                key0 = {"chat_message": "chat_messages",
+                        "command": "commands"}.get(etype, etype)
+                if key0 in prev:
+                    prev[key0] += count0
+                continue
             if day < since or day > today:
                 continue
             totals["events"] += 1
@@ -226,6 +241,8 @@ class AnalyticsStore:
                 totals["chat_messages"] += count
                 by_platform[platform]["chat_messages"] += count
                 bucket["chat_messages"] += count
+                hourly[ts.hour] += count
+                weekday[day.weekday()] += count
                 user = _clean_user(event.get("user"))
                 if user:
                     key = (platform, user.casefold())
@@ -265,6 +282,7 @@ class AnalyticsStore:
                 entry = viewers_day.setdefault(
                     (day, platform), {"max": int(value), "last": int(value),
                                       "ts": ts})
+                viewers_values.append(int(value))
                 entry["max"] = max(entry["max"], int(value))
                 if ts >= entry["ts"]:
                     entry["last"], entry["ts"] = int(value), ts
@@ -280,7 +298,68 @@ class AnalyticsStore:
                 "unique_chatters": len(bucket["chatters"]) if bucket else 0,
             })
 
+        def _change(current: int, previous: int):
+            if not previous:
+                return None
+            return round((current - previous) / previous * 100, 1)
+
+        platform_rows = []
+        total_platform_messages = sum(
+            v["chat_messages"] for v in by_platform.values()) or 1
+        for platform, values in sorted(
+                by_platform.items(),
+                key=lambda item: -item[1]["chat_messages"]):
+            if not platform:
+                continue
+            platform_rows.append({
+                "platform": platform, **values,
+                "share_percent": round(
+                    values["chat_messages"]
+                    / total_platform_messages * 100, 1)})
+        best_day = max(daily_rows,
+                       key=lambda r: r["chat_messages"], default=None)
+        followers_delta_by_platform = {}
+        _fp: dict[str, list] = {}
+        for row in followers_day.items():
+            _fp.setdefault(row[0][1], []).append(row)
+        for platform, rows in _fp.items():
+            rows.sort()
+            if len(rows) >= 2:
+                followers_delta_by_platform[platform] = \
+                    rows[-1][1][1] - rows[0][1][1]
+        insights = {
+            "previous": prev,
+            "change_percent": {
+                "chat_messages": _change(
+                    totals["chat_messages"], prev["chat_messages"]),
+                "commands": _change(
+                    totals["commands"], prev["commands"]),
+                "follow": _change(event_totals["follow"],
+                                  prev["follow"]),
+                "sub": _change(event_totals["sub"], prev["sub"]),
+            },
+            "hourly": [{"hour": h, "chat_messages": hourly[h]}
+                       for h in range(24)],
+            "weekday": [{"weekday": d, "chat_messages": weekday[d]}
+                        for d in range(7)],
+            "platforms": platform_rows,
+            "best_day": best_day,
+            "avg_messages_per_day": round(
+                totals["chat_messages"] / days, 1),
+            "commands_per_100_messages": round(
+                totals["commands"] * 100
+                / totals["chat_messages"], 1)
+            if totals["chat_messages"] else 0,
+            "viewers_avg": round(
+                sum(viewers_values) / len(viewers_values), 1)
+            if viewers_values else 0,
+            "viewers_max": max(viewers_values, default=0),
+            "followers_delta_by_platform":
+                followers_delta_by_platform,
+            "has_data": bool(totals["events"]),
+        }
         return {
+            "insights": insights,
             "days": days,
             "since": since.isoformat(),
             "until": today.isoformat(),

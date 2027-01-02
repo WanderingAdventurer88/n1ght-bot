@@ -15,6 +15,7 @@ používateľa, ktorý si token vložil.
 from __future__ import annotations
 
 import json
+import re
 import socket
 import threading
 import time
@@ -29,8 +30,10 @@ GATEWAY = "wss://gateway.discord.gg/?v=10&encoding=json"
 # GUILDS | GUILD_MEMBERS | GUILD_MESSAGES | MESSAGE_CONTENT
 INTENTS = 1 | 2 | 512 | 32768
 # Oprávnenia pre invite link: View Channel, Send Messages,
-# Embed Links, Read Message History
-INVITE_PERMISSIONS = 1024 | 2048 | 16384 | 65536
+# Embed Links, Read Message History, Manage Messages (mazanie
+# príkazov/moderácia) a Manage Roles (automatická rola pri
+# uvítaní; rola bota musí byť v zozname nad prideľovanou rolou).
+INVITE_PERMISSIONS = 1024 | 2048 | 16384 | 65536 | 8192 | 268435456
 
 PLATFORM_LABELS = {"kick": "Kick", "twitch": "Twitch",
                    "youtube": "YouTube"}
@@ -54,9 +57,39 @@ def render(template: str, values: dict) -> str:
     return text.strip()
 
 
+def parse_color(value, default: int = 0xE11D48) -> int:
+    """#e11d48 / e11d48 / číslo -> Discord farba (int)."""
+    if isinstance(value, int) and 0 <= value <= 0xFFFFFF:
+        return value
+    text = str(value or "").strip().lstrip("#")
+    if len(text) == 6:
+        try:
+            return int(text, 16)
+        except ValueError:
+            pass
+    return default
+
+
+def build_welcome_embed(settings: dict, values: dict,
+                        language: str = "sk") -> dict:
+    """Embed uvítania podľa nastavení (nadpis, text, farba, pätička)."""
+    title = render(translate_message(
+        str(settings.get("welcome_title") or "👋 Nový člen"), language),
+        values)
+    body = render(translate_message(
+        str(settings.get("welcome_message")
+            or "Vitaj na serveri, {user}! 🌙"), language), values)
+    embed = {"title": title[:256] or "👋 Nový člen",
+             "description": body[:2000],
+             "color": parse_color(settings.get("welcome_color")),
+             "footer": {"text": str(settings.get("welcome_footer")
+                                     or "N1GHT Bot")[:100]}}
+    return embed
+
+
 def build_live_embed(platform: str, channel: str, title: str = "",
                      url: str = "", message: str = "",
-                     language: str = "sk") -> dict:
+                     language: str = "sk", color="", footer: str = "") -> dict:
     label = PLATFORM_LABELS.get(platform, platform)
     # Preklad pred dosadením zástupných znakov: nezmenená
     # predvolená správa sa preloží, vlastná ostane nedotknutá.
@@ -66,8 +99,11 @@ def build_live_embed(platform: str, channel: str, title: str = "",
         or t("🔴 {channel} je práve live na {platform}!", language,
              channel=channel, platform=label)
     embed = {"title": headline,
-             "color": PLATFORM_COLORS.get(platform, 0xE11D48),
-             "footer": {"text": "N1GHT Bot"}}
+             "color": parse_color(
+                 color, PLATFORM_COLORS.get(platform, 0xE11D48))
+             if str(color or "").strip()
+             else PLATFORM_COLORS.get(platform, 0xE11D48),
+             "footer": {"text": (footer or "N1GHT Bot")[:100]}}
     if title:
         embed["description"] = title[:500]
     if url:
@@ -145,6 +181,8 @@ class DiscordModule:
         self._guilds: dict[str, dict] = {}  # id -> {name, channels[]}
         self._tracker = LiveTracker()
         self._last_live_check = 0.0
+        self._last_live_announce: dict[str, float] = {}
+        self._command_cooldowns: dict[tuple[str, str], float] = {}
         self._error = ""
 
     # ------------------------------------------------------------ nastavenia
@@ -176,7 +214,9 @@ class DiscordModule:
             "invite_url": invite_url(env("DISCORD_CLIENT_ID")),
             "guilds": [
                 {"id": gid, "name": guild.get("name", ""),
-                 "channels": guild.get("channels", [])}
+                 "member_count": guild.get("member_count", 0),
+                 "channels": guild.get("channels", []),
+                 "roles": guild.get("roles", [])}
                 for gid, guild in sorted(
                     self._guilds.items(),
                     key=lambda item: item[1].get("name", ""))],
@@ -213,6 +253,49 @@ class DiscordModule:
             return False
         return True
 
+    def delete_message(self, channel_id: str, message_id: str) -> bool:
+        if not self.token or not str(channel_id).isdigit() \
+                or not str(message_id).isdigit():
+            return False
+        status, _ = self._http(
+            "DELETE",
+            f"{API}/channels/{channel_id}/messages/{message_id}",
+            headers=self._headers())
+        return status in (200, 204)
+
+    def send_dm(self, user_id: str, content: str) -> bool:
+        """Súkromná správa členovi (uvítacie DM)."""
+        if not self.token or not str(user_id).isdigit() or not content:
+            return False
+        status, data = self._http(
+            "POST", f"{API}/users/@me/channels",
+            headers=self._headers(),
+            body={"recipient_id": str(user_id)})
+        channel_id = str((data or {}).get("id", ""))
+        if status not in (200, 201) or not channel_id.isdigit():
+            self._log("[discord] DM kanál sa nepodarilo otvoriť "
+                      f"(HTTP {status}).")
+            return False
+        return self.send_message(channel_id, content=content)
+
+    def add_role(self, guild_id: str, user_id: str,
+                 role_id: str) -> bool:
+        """Automatická rola novému členovi (Manage Roles)."""
+        if not self.token or not all(
+                str(x).isdigit() for x in (guild_id, user_id, role_id)):
+            return False
+        status, data = self._http(
+            "PUT",
+            f"{API}/guilds/{guild_id}/members/{user_id}/roles/{role_id}",
+            headers=self._headers())
+        if status not in (200, 204):
+            self._log("[discord] automatickú rolu sa nepodarilo "
+                      f"pridať (HTTP {status}: "
+                      f"{str((data or {}).get('message', ''))[:120]}). "
+                      "Rola bota musí byť nad prideľovanou rolou.")
+            return False
+        return True
+
     def refresh_guilds(self) -> dict:
         """Načíta servery a textové kanály cez REST (pre dashboard)."""
         if not self.token:
@@ -234,8 +317,24 @@ class DiscordModule:
             gid = str(guild.get("id", ""))
             if not gid:
                 continue
-            entry = self._guilds.setdefault(gid, {"name": "", "channels": []})
+            entry = self._guilds.setdefault(
+                gid, {"name": "", "channels": [], "roles": []})
             entry["name"] = str(guild.get("name", ""))
+            rstatus, rdata = self._http(
+                "GET", f"{API}/guilds/{gid}/roles",
+                headers=self._headers())
+            roles = rdata if isinstance(rdata, list) else \
+                (rdata.get("data") if isinstance(rdata, dict) else [])
+            if rstatus == 200 and isinstance(roles, list):
+                entry["roles"] = [
+                    {"id": str(r.get("id", "")),
+                     "name": str(r.get("name", "")),
+                     "position": int(r.get("position") or 0)}
+                    for r in sorted(
+                        (r for r in roles if isinstance(r, dict)
+                         and not r.get("managed")
+                         and r.get("name") != "@everyone"),
+                        key=lambda r: -int(r.get("position") or 0))]
             cstatus, cdata = self._http(
                 "GET", f"{API}/guilds/{gid}/channels",
                 headers=self._headers())
@@ -246,12 +345,25 @@ class DiscordModule:
                     {"id": str(c.get("id", "")),
                      "name": str(c.get("name", ""))}
                     for c in channels
-                    if isinstance(c, dict) and c.get("type") == 0]
+                    if isinstance(c, dict) and c.get("type") in (0, 5)]
         return self.status()
 
     # ------------------------------------------------------------ udalosti
+    def _guild_name(self, guild_id: str) -> str:
+        return str((self._guilds.get(str(guild_id)) or {})
+                   .get("name", ""))
+
+    def _welcome_values(self, data: dict, user: dict) -> dict:
+        guild_id = str(data.get("guild_id", ""))
+        guild = self._guilds.get(guild_id) or {}
+        return {"user": f"<@{user.get('id', '')}>",
+                "username": user.get("username", ""),
+                "server": guild.get("name", ""),
+                "member_count": guild.get("member_count", "")}
+
     def handle_event(self, event_type: str, data: dict) -> None:
         settings = self.settings()
+        language = bot_language(self._config())
         if event_type == "READY":
             user = data.get("user", {}) or {}
             self._bot_user = str(user.get("username", ""))
@@ -263,46 +375,177 @@ class DiscordModule:
         elif event_type == "GUILD_CREATE":
             gid = str(data.get("id", ""))
             if gid:
+                old = self._guilds.get(gid) or {}
                 self._guilds[gid] = {
                     "name": str(data.get("name", "")),
+                    "member_count": int(data.get("member_count") or 0),
+                    "roles": old.get("roles", []),
                     "channels": [
                         {"id": str(c.get("id", "")),
                          "name": str(c.get("name", ""))}
                         for c in data.get("channels") or []
-                        if isinstance(c, dict) and c.get("type") == 0]}
+                        if isinstance(c, dict)
+                        and c.get("type") in (0, 5)]}
         elif event_type == "GUILD_MEMBER_ADD":
-            if not settings.get("welcome_enabled", True):
-                return
             user = data.get("user", {}) or {}
             user_id = str(user.get("id", ""))
             if not user_id or user.get("bot"):
                 return
-            mention = f"<@{user_id}>"
-            text = render(translate_message(
-                settings.get(
-                    "welcome_message", "Vitaj na serveri, {user}! 🌙"),
-                bot_language(self._config())),
-                {"user": mention,
-                 "username": user.get("username", "")})
-            if mention not in text:
-                text = f"{mention} {text}".strip()
-            if self.send_message(settings.get("welcome_channel_id", ""),
-                                 content=text):
+            values = self._welcome_values(data, user)
+            role_id = str(settings.get("welcome_role_id", "")).strip()
+            if role_id:
+                self.add_role(str(data.get("guild_id", "")),
+                              user_id, role_id)
+            if settings.get("welcome_dm_enabled"):
+                dm = render(translate_message(
+                    str(settings.get("welcome_dm_message")
+                        or "Vitaj na serveri {server}, {username}! 🌙"),
+                    language), values)
+                if dm:
+                    self.send_dm(user_id, dm)
+            if not settings.get("welcome_enabled", True):
+                return
+            channel_id = settings.get("welcome_channel_id", "")
+            if settings.get("welcome_embed"):
+                embed = build_welcome_embed(settings, values, language)
+                sent = self.send_message(
+                    channel_id, content=values["user"], embed=embed)
+            else:
+                text = render(translate_message(
+                    settings.get(
+                        "welcome_message",
+                        "Vitaj na serveri, {user}! 🌙"), language),
+                    values)
+                if values["user"] not in text:
+                    text = f"{values['user']} {text}".strip()
+                sent = self.send_message(channel_id, content=text)
+            if sent:
                 self._log("[discord] uvítaný nový člen "
                           f"{user.get('username', '?')}.")
-        elif event_type == "MESSAGE_CREATE":
-            if not settings.get("commands_enabled", True):
+        elif event_type == "GUILD_MEMBER_REMOVE":
+            if not settings.get("goodbye_enabled"):
                 return
+            user = data.get("user", {}) or {}
+            if not user.get("id") or user.get("bot"):
+                return
+            values = self._welcome_values(data, user)
+            text = render(translate_message(
+                str(settings.get("goodbye_message")
+                    or "{username} opustil server. 👋"), language),
+                values)
+            if text:
+                self.send_message(
+                    settings.get("goodbye_channel_id", "")
+                    or settings.get("welcome_channel_id", ""),
+                    content=text)
+        elif event_type == "MESSAGE_CREATE":
             author = data.get("author", {}) or {}
             if author.get("bot"):
                 return
+            content = str(data.get("content", "") or "")
+            channel_id = str(data.get("channel_id", ""))
+            # Moderácia má prednosť pred príkazmi.
+            if settings.get("moderation_enabled") and \
+                    self._moderate(data, settings, language):
+                return
+            if not settings.get("commands_enabled", True):
+                return
+            allowed = {x.strip() for x in str(
+                settings.get("commands_channel_ids", ""))
+                .replace(";", ",").split(",") if x.strip()}
+            if allowed and channel_id not in allowed:
+                return
             reply = parse_command(
-                data.get("content", ""), settings.get("prefix", "!"),
+                content, settings.get("prefix", "!"),
                 (self._config() or {}).get("commands", []),
-                language=bot_language(self._config()))
-            if reply:
-                self.send_message(str(data.get("channel_id", "")),
-                                  content=reply)
+                language=language)
+            if not reply:
+                return
+            cooldown = max(0.0, float(
+                settings.get("commands_cooldown_seconds", 3) or 0))
+            key = (channel_id, str(author.get("id", "")))
+            now = time.monotonic()
+            if cooldown and now - self._command_cooldowns.get(
+                    key, -1e18) < cooldown:
+                return
+            self._command_cooldowns[key] = now
+            if settings.get("commands_mention_user", True):
+                mention = f"<@{author.get('id', '')}>"
+                if mention not in reply:
+                    reply = f"{mention} {reply}".strip()
+            if self.send_message(channel_id, content=reply) and \
+                    settings.get("commands_delete_trigger"):
+                self.delete_message(channel_id,
+                                    str(data.get("id", "")))
+
+    def _moderate(self, data: dict, settings: dict,
+                  language: str) -> bool:
+        """True = správa porušila pravidlá a bola zmazaná."""
+        content = str(data.get("content", "") or "")
+        lowered = content.casefold()
+        words = [w.strip().casefold() for w in str(
+            settings.get("moderation_banned_words", ""))
+            .replace(";", ",").split(",") if w.strip()]
+        hit = any(w in lowered for w in words)
+        if not hit and settings.get("moderation_block_links"):
+            hit = bool(re.search(r"https?://|www\.|discord\.gg/",
+                                 lowered))
+        if not hit:
+            return False
+        author = data.get("author", {}) or {}
+        channel_id = str(data.get("channel_id", ""))
+        self.delete_message(channel_id, str(data.get("id", "")))
+        warning = render(translate_message(
+            str(settings.get("moderation_warning")
+                or "{user}, táto správa porušuje pravidlá servera."),
+            language),
+            {"user": f"<@{author.get('id', '')}>",
+             "username": author.get("username", "")})
+        if warning:
+            self.send_message(channel_id, content=warning)
+        self._log("[discord] moderácia: zmazaná správa od "
+                  f"{author.get('username', '?')}.")
+        return True
+
+    def send_test(self, kind: str = "live") -> tuple[bool, str]:
+        """Testovacia správa z dashboardu (live/uvítanie/rozlúčka)."""
+        settings = self.settings()
+        language = bot_language(self._config())
+        config = self._config() or {}
+        if kind == "welcome":
+            channel_id = str(settings.get("welcome_channel_id", ""))
+            values = {"user": "<@0>", "username": "TestUser",
+                      "server": "", "member_count": ""}
+            if settings.get("welcome_embed"):
+                ok = self.send_message(
+                    channel_id,
+                    embed=build_welcome_embed(settings, values,
+                                              language))
+            else:
+                text = render(translate_message(
+                    str(settings.get("welcome_message")
+                        or "Vitaj na serveri, {user}! 🌙"), language),
+                    values)
+                ok = self.send_message(channel_id, content=text)
+            return ok, ("Testovacie uvítanie odoslané."
+                        if ok else
+                        "Testovacie uvítanie sa nepodarilo odoslať.")
+        channel_id = str(settings.get("live_channel_id", ""))
+        channel = str((config.get("platforms", {}).get("kick", {})
+                       or {}).get("channel", "") or "tvoj-kanal")
+        embed = build_live_embed(
+            "kick", channel, title="Testovacie live oznámenie",
+            url=channel_url("kick", channel),
+            message=settings.get("live_message", ""),
+            language=language, color=settings.get("live_color", ""),
+            footer=settings.get("live_footer", ""))
+        ping = settings.get("live_role_id", "") \
+            if settings.get("live_ping_role") else ""
+        ok = self.send_message(channel_id, embed=embed,
+                               ping_role_id=str(ping or ""))
+        return ok, ("Testovacia správa odoslaná do kanála oznámení."
+                    if ok else
+                    "Testovaciu správu sa nepodarilo odoslať.")
 
     # ------------------------------------------------------------ live
     def check_live(self, now: float | None = None) -> list[str]:
@@ -333,15 +576,24 @@ class DiscordModule:
             if is_live is None:
                 continue  # nepodarilo sa zistiť, stav nemeň
             if self._tracker.update(platform, is_live):
+                cooldown = max(0.0, float(
+                    settings.get("live_cooldown_minutes", 30)
+                    or 0)) * 60
+                if cooldown and now - self._last_live_announce.get(
+                        platform, -1e18) < cooldown:
+                    continue
                 url = channel_url(platform, channel)
                 embed = build_live_embed(
                     platform, channel, title=title, url=url,
                     message=settings.get("live_message", ""),
-                    language=bot_language(config))
+                    language=bot_language(config),
+                    color=settings.get("live_color", ""),
+                    footer=settings.get("live_footer", ""))
                 ping = settings.get("live_role_id", "") \
                     if settings.get("live_ping_role") else ""
                 if self.send_message(channel_id, embed=embed,
                                      ping_role_id=str(ping or "")):
+                    self._last_live_announce[platform] = now
                     self._log(f"[discord] live oznámenie odoslané "
                               f"({platform}: {channel}).")
                     announced.append(platform)
