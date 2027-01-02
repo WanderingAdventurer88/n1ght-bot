@@ -2,6 +2,12 @@
 
 História zmien N1GHT Bot. Novinky nájdeš aj v appke v Nastaveniach v karte Čo je nové a vo vydaniach na GitHube.
 
+## 1.7.1
+
+### 🛠️ Opravené
+
+- Aktualizácia jedným kliknutím: appka sa už nevypne skôr, než pomocný skript naozaj beží, zvyškové procesy starej appky sa ukončia, exe sa vymení premenovaním a nová verzia sa sama znova zapne a overí.
+
 ## 1.7.0
 
 ### ✨ Pridané

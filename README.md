@@ -539,20 +539,12 @@ python -m unittest discover -s tests
 - Tokeny expirujú, ale aplikácia ich obnovuje cez refresh tokeny;
   ak by pripojenie prestalo fungovať, klikni v kategórii Setup znova Pripojiť.
 
-## Patch notes 1.7.0
+## Patch notes 1.7.1
 
 Len nové a zmenené v tejto verzii:
 
-### ✨ Pridané
+### 🛠️ Opravené
 
-- Discord časť detailnejšia: výber kanálov a rolí zo zoznamov, uvítanie ako embed s farbou, DM a automatická rola, rozlúčka pri odchode, live embed s farbou, pätičkou a cooldownom, príkazy s cooldownom a povolenými kanálmi a moderácia Discordu.
-- Analytika prehľadnejšia: obdobia 7, 30 a 90 dní, porovnanie s predchádzajúcim obdobím, aktivita podľa hodiny a dňa v týždni, platformy a rebríčky.
-- Logy v jazyku nastavenom v appke, s vyhľadávaním, filtrom a kopírovaním.
-- Všetko v jednej inštalácii: Spotify widget je zabudovaný v appke a jeho nastavenie žije v priečinku bota, staré nastavenie sa prenesie samo.
-
-### 🔄 Zmenené
-
-- Poďakovanie pri followe už nedáva odkaz na kanál followera, len poďakuje.
-- Prehľad je čistejší: hlavné čísla a jeden graf, detail je v Analytike a prázdne sekcie sa nezobrazujú.
+- Aktualizácia jedným kliknutím: appka sa už nevypne skôr, než pomocný skript naozaj beží, zvyškové procesy starej appky sa ukončia, exe sa vymení premenovaním a nová verzia sa sama znova zapne a overí.
 
 Celá história zmien: [CHANGELOG.md](CHANGELOG.md) a [vydania na GitHube](https://github.com/WanderingAdventurer88/n1ght-bot/releases). Chyby hlás cez [GitHub issues](https://github.com/WanderingAdventurer88/n1ght-bot/issues/new).

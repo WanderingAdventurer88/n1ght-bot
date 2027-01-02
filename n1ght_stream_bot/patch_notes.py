@@ -20,6 +20,15 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.7.1",
+        "added": [],
+        "fixed": [
+            "Aktualizácia jedným kliknutím: appka sa už nevypne skôr, než pomocný skript naozaj beží, zvyškové procesy starej appky sa ukončia, exe sa vymení premenovaním a nová verzia sa sama znova zapne a overí.",
+        ],
+        "changed": [],
+        "removed": [],
+    },
+    {
         "version": "1.7.0",
         "added": [
             "Discord časť detailnejšia: výber kanálov a rolí zo zoznamov, uvítanie ako embed s farbou, DM a automatická rola, rozlúčka pri odchode, live embed s farbou, pätičkou a cooldownom, príkazy s cooldownom a povolenými kanálmi a moderácia Discordu.",

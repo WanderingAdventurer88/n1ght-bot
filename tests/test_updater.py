@@ -78,7 +78,30 @@ class VersionTests(unittest.TestCase):
         # PyInstaller bootloader, a nová kópia narazila na bežiacu.
         self.assertIn("$_.Path -eq $TargetExe", updater._PS_APPLY)
         self.assertIn("update.log", updater._PS_APPLY)
-        self.assertIn("for ($i = 1; $i -le 60", updater._PS_APPLY)
+
+    def test_helper_kills_leftovers_and_swaps_by_rename(self):
+        # Regresia 2.1.2027: appka sa pri aktualizácii vypla, ale
+        # nová verzia sa nezapla a po ručnom zapnutí bola stále
+        # stará. Zvyškový proces (okno/tray) držal .exe zamknuté
+        # a kopírovanie cez neho vždy zlyhalo.
+        self.assertIn("Stop-Process -Id $proc.Id -Force",
+                      updater._PS_APPLY)
+        self.assertIn("Move-Item $TargetExe $backup",
+                      updater._PS_APPLY)
+        self.assertIn("Move-Item $NewExe $TargetExe",
+                      updater._PS_APPLY)
+        # Relaunch bez inštalačného dialógu a overenie, že
+        # dashboard novej verzie naozaj počúva na porte.
+        self.assertIn("'--no-install'", updater._PS_APPLY)
+        self.assertIn("Test-PortListening", updater._PS_APPLY)
+        self.assertIn("new version is running", updater._PS_APPLY)
+
+    def test_helper_handshake_marker(self):
+        # Appka sa smie vypnúť, až keď helper zapíše značku do
+        # update.log; inak aktualizácia zlyhá a stará verzia beží.
+        self.assertIn("$Marker", updater._PS_APPLY)
+        self.assertIn("Update helper started $Marker",
+                      updater._PS_APPLY)
 
 
 class CheckTests(unittest.TestCase):

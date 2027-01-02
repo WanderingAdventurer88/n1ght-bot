@@ -170,10 +170,9 @@ class OneInstallTest(unittest.TestCase):
                 self.assertTrue((root / name).is_dir(), name)
 
     def test_version_and_patch_notes(self):
-        self.assertEqual(patch_notes.PATCH_NOTES[0]["version"],
-                         "1.7.0")
-        text = " ".join(patch_notes.PATCH_NOTES[0]["added"]
-                        + patch_notes.PATCH_NOTES[0]["changed"])
+        entry = next(n for n in patch_notes.PATCH_NOTES
+                     if n["version"] == "1.7.0")
+        text = " ".join(entry["added"] + entry["changed"])
         for expected in ("Discord", "Analytika", "Logy", "Spotify",
                          "follow", "Prehľad"):
             self.assertIn(expected, text)

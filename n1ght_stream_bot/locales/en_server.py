@@ -542,6 +542,7 @@ TRANSLATIONS: dict[str, str] = {
     "beží ďalej.":
         "The downloaded file does not match the checksum, I "
         "cancelled the update. The old version keeps running.",
+    'Aktualizácia zlyhala: pomocný skript nenabehol. Stará verzia beží ďalej.': 'Update failed: the helper script did not start. The old version keeps running.',
     "Aktualizácia {version} stiahnutá a overená, "
     "appka sa reštartuje.":
         "Update {version} downloaded and verified, the app will "

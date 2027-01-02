@@ -14,6 +14,7 @@ import inspect
 import json
 import logging
 import math
+import os
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -997,6 +998,11 @@ def make_handler(bot: N1ghtStreamBot):
                         or self.server
                     threading.Timer(0.5, server.shutdown).start()
                     threading.Timer(0.6, desktop.close_window).start()
+                    # Poistka: ak by vypínanie niekde viselo,
+                    # proces po 15 s skončí natvrdo, inak pomocný
+                    # skript nikdy nenahradí zamknuté .exe a nová
+                    # verzia sa nezapne (hlásené 2.1.2027).
+                    threading.Timer(15, os._exit, args=(0,)).start()
             elif path == "/api/app/settings":
                 cfg = load_config()
                 app_cfg = cfg.setdefault("app", {})

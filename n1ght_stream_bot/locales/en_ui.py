@@ -1424,6 +1424,7 @@ TRANSLATIONS.update({
     'Logy v jazyku nastavenom v appke, s vyhľadávaním, filtrom a kopírovaním.': 'Logs in the language set in the app, with search, filter and copy.',
     'Všetko v jednej inštalácii: Spotify widget je zabudovaný v appke a jeho nastavenie žije v priečinku bota, staré nastavenie sa prenesie samo.': 'Everything in one installation: the Spotify widget is built into the app and its setting lives in the bot folder, your old setting is carried over automatically.',
     'Poďakovanie pri followe už nedáva odkaz na kanál followera, len poďakuje.': 'The follow thank-you no longer links the follower channel, it only thanks them.',
+    'Aktualizácia jedným kliknutím: appka sa už nevypne skôr, než pomocný skript naozaj beží, zvyškové procesy starej appky sa ukončia, exe sa vymení premenovaním a nová verzia sa sama znova zapne a overí.': 'One-click update: the app no longer shuts down before the helper script is really running, leftover processes of the old app are stopped, the exe is swapped by renaming, and the new version restarts and verifies itself.',
     'Prehľad je čistejší: hlavné čísla a jeden graf, detail je v Analytike a prázdne sekcie sa nezobrazujú.': 'Overview is cleaner: main numbers and one chart, detail is in Analytics and empty sections are hidden.',
     '💜 Ďakujeme za follow, @{user}! Vitaj v komunite 🎮': '💜 Thanks for the follow, @{user}! Welcome to the community 🎮',
     'Vyber kanál zo zoznamu': 'Pick a channel from the list',

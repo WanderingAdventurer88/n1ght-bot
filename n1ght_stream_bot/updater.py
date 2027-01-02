@@ -21,6 +21,7 @@ import sys
 import threading
 import time
 import urllib.request
+import uuid
 from pathlib import Path
 
 from . import __version__
@@ -224,45 +225,120 @@ def _expected_checksum(release: dict) -> str | None:
 
 
 _PS_APPLY = r"""
-param([int]$PidToWait, [string]$NewExe, [string]$TargetExe)
+param([int]$PidToWait, [string]$NewExe, [string]$TargetExe,
+      [int]$Port = 8765, [string]$Marker = '')
 $ErrorActionPreference = 'Continue'
 $logFile = Join-Path (Split-Path $NewExe) 'update.log'
 function Log($msg) { try { Add-Content -Path $logFile -Value ((Get-Date -Format o) + ' ' + $msg) } catch {} }
-Log "Update helper started, waiting for pid $PidToWait"
+function Get-AppProcesses {
+    @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -eq $TargetExe } catch { $false } })
+}
+function Test-PortListening {
+    try {
+        $client = New-Object Net.Sockets.TcpClient
+        $async = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+        $ok = $async.AsyncWaitHandle.WaitOne(300)
+        if ($ok) { $client.EndConnect($async) }
+        $client.Close()
+        return $ok
+    } catch { return $false }
+}
+Log "Update helper started $Marker, waiting for pid $PidToWait"
 try { Wait-Process -Id $PidToWait -Timeout 60 -ErrorAction Stop } catch { Log "Wait-Process: $($_.Exception.Message)" }
-# PyInstaller onefile: rodicovsky bootloader este moze drzat .exe
-# zamknute a port dashboardu moze byt este obsadeny. Cakaj, kym
-# nebezi ziadny proces z cieloveho .exe, az potom kopiruj.
-$deadline = (Get-Date).AddSeconds(90)
+# PyInstaller onefile: rodicovsky bootloader, proces okna aj tray
+# mozu bezat dalej a drzat .exe zamknute, aj ked hlavny proces
+# skoncil. Najprv cakaj, kym skoncia samy...
+$deadline = (Get-Date).AddSeconds(30)
 while ((Get-Date) -lt $deadline) {
-    $running = @(Get-Process -ErrorAction SilentlyContinue | Where-Object { try { $_.Path -eq $TargetExe } catch { $false } })
+    $running = Get-AppProcesses
     if ($running.Count -eq 0) { break }
     Log "Waiting for $($running.Count) app process(es) to exit"
     Start-Sleep -Milliseconds 500
 }
+# ...a ak nieco zo starej appky stale bezi (zaseknuty proces okna,
+# tray alebo hlavny proces), ukonci to. Inak kopirovanie cez
+# zamknute .exe vzdy zlyha a appka sa nezapne s novou verziou
+# (hlasene 2.1.2027: aktualizuje sa, vypne sa a uz sa nezapne).
+$running = Get-AppProcesses
+foreach ($proc in $running) {
+    Log "Force-stopping leftover app process $($proc.Id)"
+    try { Stop-Process -Id $proc.Id -Force -ErrorAction Stop } catch { Log "Stop-Process $($proc.Id): $($_.Exception.Message)" }
+}
+$deadline = (Get-Date).AddSeconds(15)
+while ((Get-Date) -lt $deadline) {
+    if ((Get-AppProcesses).Count -eq 0) { break }
+    Start-Sleep -Milliseconds 500
+}
 Start-Sleep -Milliseconds 500
+# Vymena premenovanim: stare .exe sa premenuje na .bak a nove sa
+# presunie na jeho miesto. Premenovanie funguje aj keby subor este
+# niekto drzal, na rozdiel od kopirovania cez zamknute .exe.
 $backup = "$TargetExe.bak"
-$copied = $false
-for ($i = 1; $i -le 60 -and -not $copied; $i++) {
+$swapped = $false
+for ($i = 1; $i -le 30 -and -not $swapped; $i++) {
     try {
-        if (Test-Path $backup) { Remove-Item $backup -Force -ErrorAction Stop }
-        Copy-Item $TargetExe $backup -Force -ErrorAction Stop
-        Copy-Item $NewExe $TargetExe -Force -ErrorAction Stop
-        $copied = $true
-        Log "New exe copied on attempt $i"
+        if ((Test-Path $backup) -and (Test-Path $TargetExe)) {
+            Remove-Item $backup -Force -ErrorAction Stop
+        }
+        if (Test-Path $TargetExe) {
+            Move-Item $TargetExe $backup -Force -ErrorAction Stop
+        }
+        Move-Item $NewExe $TargetExe -Force -ErrorAction Stop
+        $swapped = $true
+        Log "New exe in place on attempt $i"
     } catch {
-        Log "Copy attempt $i failed: $($_.Exception.Message)"
+        Log "Swap attempt $i failed: $($_.Exception.Message)"
         Start-Sleep -Seconds 1
     }
 }
-if (-not $copied) {
-    Log "Copy failed, restoring backup"
-    try { if (Test-Path $backup) { Copy-Item $backup $TargetExe -Force } } catch { Log "Restore failed: $($_.Exception.Message)" }
+if (-not $swapped) {
+    Log "Swap failed, restoring backup"
+    try {
+        if (-not (Test-Path $TargetExe) -and (Test-Path $backup)) {
+            Move-Item $backup $TargetExe -Force -ErrorAction Stop
+        }
+    } catch { Log "Restore failed: $($_.Exception.Message)" }
 }
-try {
-    Start-Process -FilePath $TargetExe -WorkingDirectory (Split-Path $TargetExe)
-    Log "App relaunched"
-} catch { Log "Relaunch failed: $($_.Exception.Message)" }
+# Pockaj, kym sa uvolni port dashboardu, inak nova kopia uvidi
+# port obsadeny, vyhlasi sa za druhu instanciu a hned skonci.
+$deadline = (Get-Date).AddSeconds(15)
+while ((Get-Date) -lt $deadline -and (Test-PortListening)) {
+    Log "Waiting for port $Port to free up"
+    Start-Sleep -Milliseconds 500
+}
+$relaunched = $false
+for ($attempt = 1; $attempt -le 2 -and -not $relaunched; $attempt++) {
+    try {
+        Start-Process -FilePath $TargetExe -ArgumentList '--no-install' -WorkingDirectory (Split-Path $TargetExe)
+        Log "App relaunched (attempt $attempt)"
+    } catch {
+        Log "Relaunch attempt $attempt failed: $($_.Exception.Message)"
+        Start-Sleep -Seconds 2
+        continue
+    }
+    $deadline = (Get-Date).AddSeconds(45)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-PortListening) { $relaunched = $true; break }
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not $relaunched -and (Get-AppProcesses).Count -gt 0) {
+        # Proces bezi, len dashboard este nenabehol - nespustaj
+        # druhu kopiu, len pockaj dlhsie.
+        Log "App process running but port $Port not listening yet, waiting more"
+        $deadline = (Get-Date).AddSeconds(45)
+        while ((Get-Date) -lt $deadline) {
+            if (Test-PortListening) { $relaunched = $true; break }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+    if (-not $relaunched) { Log "Relaunch attempt $attempt did not come up on port $Port" }
+}
+if ($relaunched) {
+    Log "Update finished $Marker, new version is running"
+} else {
+    Log "Update finished $Marker, WARNING: app did not come up, start it manually"
+}
 """
 
 
@@ -299,17 +375,52 @@ def apply_update() -> tuple[bool, str]:
             return False, ("Stiahnutý súbor nesedí s checksumom, "
                            "aktualizáciu som zrušil. Stará verzia "
                            "beží ďalej.")
+        if release.get("asset_size") and \
+                new_exe.stat().st_size != release["asset_size"]:
+            new_exe.unlink(missing_ok=True)
+            return False, ("Stiahnutý súbor nesedí s checksumom, "
+                           "aktualizáciu som zrušil. Stará verzia "
+                           "beží ďalej.")
         script = tmp_dir / "apply-update.ps1"
         script.write_text(_PS_APPLY, encoding="utf-8")
+        # Handshake: appka sa smie vypnúť, až keď pomocný skript
+        # naozaj beží a zapísal svoju značku do update.log. Inak
+        # sa appka vypla, skript nikdy nenabehol a nová verzia
+        # sa nezapla (hlásené 2.1.2027).
+        marker = uuid.uuid4().hex
+        log_file = tmp_dir / "update.log"
+        port = os.environ.get("N1GHT_DASHBOARD_PORT", "8765")
         subprocess.Popen(
             ["powershell", "-NoProfile", "-ExecutionPolicy",
              "Bypass", "-File", str(script),
              "-PidToWait", str(os.getpid()),
              "-NewExe", str(new_exe),
-             "-TargetExe", str(target_exe)],
+             "-TargetExe", str(target_exe),
+             "-Port", str(port),
+             "-Marker", marker],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            | getattr(subprocess, "DETACHED_PROCESS", 0),
+            | getattr(subprocess, "DETACHED_PROCESS", 0)
+            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
             close_fds=True)
+        deadline = time.monotonic() + 10
+        helper_running = False
+        while time.monotonic() < deadline:
+            try:
+                if marker in log_file.read_text(
+                        encoding="utf-8", errors="replace"):
+                    helper_running = True
+                    break
+            except OSError:
+                pass
+            time.sleep(0.25)
+        if not helper_running:
+            log.error("Pomocný skript aktualizácie nenabehol, "
+                      "appka zostáva bežať.")
+            return False, ("Aktualizácia zlyhala: pomocný skript "
+                           "nenabehol. Stará verzia beží ďalej.")
         log.info("Aktualizácia %s stiahnutá a overená, "
                  "appka sa reštartuje.", release["version"])
         return True, (f"Aktualizácia {release['version']} je "
