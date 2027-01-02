@@ -2,6 +2,17 @@
 
 História zmien N1GHT Bot. Novinky nájdeš aj v appke v Nastaveniach v karte Čo je nové a vo vydaniach na GitHube.
 
+## 1.7.5
+
+### 🛠️ Opravené
+
+- Tray menu pri hodinách: pravý klik naozaj ukáže N1GHT Bot na otvorenie a pod tým Vypnúť. Opravené Win32 handle na 64-bit Windowse, duplicitné tray ikony z druhého spustenia a chýbajúca ikona pri záložnom otvorení v prehliadači.
+- Aktualizácia aplikácie už nerobí potichu nič: keď GitHub API zlyhá, stiahne najnovšiu verziu priamo, overí, že stiahnutý súbor je platná appka, a každú chybu ukáže priamo v banneri aktualizácie.
+
+### 🔄 Zmenené
+
+- Patch notes okno: najnovšie novinky sú dole pri tlačidle Rozumiem a okno sa otvorí odscrollované dole, netreba scrollovať hore.
+
 ## 1.7.4
 
 ### 🛠️ Opravené

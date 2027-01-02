@@ -32,6 +32,13 @@ log = logging.getLogger("n1ght-stream-bot")
 REPO = "WanderingAdventurer88/n1ght-bot"
 API_LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 ASSET_NAME = "N1GHT-Bot.exe"
+# Záloha, keď GitHub API zlyhá (rate limit / offline API):
+# latest/download vždy presmeruje na asset najnovšieho releasu,
+# bez API a bez tokenu. Aktualizácia tak nesmie potichu
+# nerobiť nič len preto, že API neodpovedalo (hlásené 2.1.2027).
+LATEST_DOWNLOAD = (f"https://github.com/{REPO}/releases/latest/"
+                   f"download/{ASSET_NAME}")
+LATEST_CHECKSUM = LATEST_DOWNLOAD + ".sha256"
 CHECK_INTERVAL_SECONDS = 24 * 3600
 
 _state: dict = {
@@ -43,6 +50,8 @@ _state: dict = {
     "checked_at": None,
     "error": None,
     "applying": False,
+    "last_error": None,
+    "progress": "",
 }
 _lock = threading.Lock()
 _release_cache: dict | None = None
@@ -207,6 +216,25 @@ def _download(url: str, target: Path, timeout: float = 300) -> str:
     return digest.hexdigest()
 
 
+def _is_windows_exe(path: Path) -> bool:
+    """Stiahnutý súbor musí byť naozaj Windows exe (MZ hlavička
+    a rozumná veľkosť), nie HTML chybová stránka GitHubu."""
+    try:
+        if path.stat().st_size < 1024 * 1024:
+            return False
+        with open(path, "rb") as fh:
+            return fh.read(2) == b"MZ"
+    except OSError:
+        return False
+
+
+def _powershell_path() -> str:
+    system_root = os.environ.get("SystemRoot", r"C:\Windows")
+    candidate = (Path(system_root) / "System32" /
+                 "WindowsPowerShell" / "v1.0" / "powershell.exe")
+    return str(candidate) if candidate.is_file() else "powershell"
+
+
 def _expected_checksum(release: dict) -> str | None:
     if release.get("digest"):
         return release["digest"].lower()
@@ -347,42 +375,99 @@ def apply_update() -> tuple[bool, str]:
 
     Volajúci (dashboard) po úspechu vypne appku; pomocný skript
     počká na koniec procesu, nahradí .exe a spustí novú verziu.
+    Každé zlyhanie vráti konkrétnu hlášku – klik na Aktualizovať
+    nesmie vyzerať, že sa nič nestalo (hlásené 2.1.2027).
     """
     if not getattr(sys, "frozen", False):
         return False, ("Aktualizácia jedným kliknutím funguje len "
-                       "v nainštalovanej appke (N1GHT-Bot.exe).")
+                       "v nainštalovanej appke (N1GHT-Bot.exe). "
+                       "Stiahni najnovšiu verziu z GitHubu a "
+                       "prepíš ňou exe v priečinku bota.")
     with _lock:
         if _state["applying"]:
             return False, "Aktualizácia už prebieha."
         _state["applying"] = True
+        _state["last_error"] = None
+        _state["progress"] = "Kontrolujem najnovšiu verziu…"
+
+    def fail(message: str) -> tuple[bool, str]:
+        with _lock:
+            _state["last_error"] = message
+            _state["progress"] = ""
+        log.error("Aktualizácia zlyhala: %s", message)
+        return False, message
+
     try:
         release = _release_cache
         if not release or not is_newer(release["version"]):
             check_for_update()
             release = _release_cache
-        if not release or not release.get("asset_url") \
-                or not is_newer(release["version"]):
-            return False, "Žiadna novšia verzia nie je dostupná."
+        asset_url = None
+        checksum_url = None
+        version_label = None
+        if release and release.get("asset_url") \
+                and is_newer(release["version"]):
+            asset_url = release["asset_url"]
+            checksum_url = release.get("checksum_url")
+            version_label = release["version"]
+        elif release and release.get("version") \
+                and not is_newer(release["version"]):
+            # API odpovedalo a novšia verzia naozaj nie je.
+            return fail(
+                f"Máš najnovšiu verziu {__version__}, "
+                "aktualizácia nie je dostupná.")
+        else:
+            # API zlyhalo (rate limit/offline) – skús priame
+            # stiahnutie najnovšieho releasu bez API.
+            log.warning("GitHub API nedostupné, skúšam priame "
+                        "stiahnutie najnovšieho releasu.")
+            asset_url = LATEST_DOWNLOAD
+            checksum_url = LATEST_CHECKSUM
+            version_label = "najnovšia"
         target_exe = Path(sys.executable).resolve()
         tmp_dir = app_dir() / ".update"
         tmp_dir.mkdir(exist_ok=True)
         new_exe = tmp_dir / ASSET_NAME
-        log.info("Sťahujem aktualizáciu %s…", release["version"])
-        actual = _download(release["asset_url"], new_exe)
-        expected = _expected_checksum(release)
+        with _lock:
+            _state["progress"] = (
+                f"Sťahujem aktualizáciu {version_label}…")
+        log.info("Sťahujem aktualizáciu %s z %s…",
+                 version_label, asset_url)
+        try:
+            actual = _download(asset_url, new_exe)
+        except Exception as exc:
+            return fail(
+                f"Aktualizácia zlyhala pri sťahovaní: {exc}. "
+                "Skontroluj internet a skús znova, stará "
+                "verzia beží ďalej.")
+        if not _is_windows_exe(new_exe):
+            new_exe.unlink(missing_ok=True)
+            return fail(
+                "Aktualizácia zlyhala: stiahnutý súbor nie je "
+                "platná appka. Stará verzia beží ďalej.")
+        expected = None
+        try:
+            expected = _expected_checksum(
+                {"digest": (release or {}).get("digest"),
+                 "checksum_url": checksum_url})
+        except Exception:
+            log.exception("Checksum sa nepodarilo stiahnuť.")
         if expected and actual.lower() != expected:
             new_exe.unlink(missing_ok=True)
-            return False, ("Stiahnutý súbor nesedí s checksumom, "
-                           "aktualizáciu som zrušil. Stará verzia "
-                           "beží ďalej.")
-        if release.get("asset_size") and \
+            return fail(
+                "Stiahnutý súbor nesedí s checksumom, "
+                "aktualizáciu som zrušil. Stará verzia "
+                "beží ďalej.")
+        if release and release.get("asset_size") and \
                 new_exe.stat().st_size != release["asset_size"]:
             new_exe.unlink(missing_ok=True)
-            return False, ("Stiahnutý súbor nesedí s checksumom, "
-                           "aktualizáciu som zrušil. Stará verzia "
-                           "beží ďalej.")
+            return fail(
+                "Stiahnutý súbor nemá očakávanú veľkosť, "
+                "aktualizáciu som zrušil. Stará verzia "
+                "beží ďalej.")
         script = tmp_dir / "apply-update.ps1"
-        script.write_text(_PS_APPLY, encoding="utf-8")
+        # utf-8-sig: PowerShell 5.1 bez BOM číta skript ako ANSI.
+        script.write_text(_PS_APPLY, encoding="utf-8-sig")
         # Handshake: appka sa smie vypnúť, až keď pomocný skript
         # naozaj beží a zapísal svoju značku do update.log. Inak
         # sa appka vypla, skript nikdy nenabehol a nová verzia
@@ -390,22 +475,35 @@ def apply_update() -> tuple[bool, str]:
         marker = uuid.uuid4().hex
         log_file = tmp_dir / "update.log"
         port = os.environ.get("N1GHT_DASHBOARD_PORT", "8765")
-        subprocess.Popen(
-            ["powershell", "-NoProfile", "-ExecutionPolicy",
-             "Bypass", "-File", str(script),
-             "-PidToWait", str(os.getpid()),
-             "-NewExe", str(new_exe),
-             "-TargetExe", str(target_exe),
-             "-Port", str(port),
-             "-Marker", marker],
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            | getattr(subprocess, "DETACHED_PROCESS", 0)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
-            close_fds=True)
-        deadline = time.monotonic() + 10
+        with _lock:
+            _state["progress"] = "Spúšťam inštaláciu aktualizácie…"
+        try:
+            subprocess.Popen(
+                [_powershell_path(), "-NoProfile",
+                 "-ExecutionPolicy", "Bypass", "-File",
+                 str(script),
+                 "-PidToWait", str(os.getpid()),
+                 "-NewExe", str(new_exe),
+                 "-TargetExe", str(target_exe),
+                 "-Port", str(port),
+                 "-Marker", marker],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP.
+                # DETACHED_PROCESS sa s CREATE_NO_WINDOW
+                # nekombinuje a helper nemusel nabehnúť.
+                creationflags=getattr(
+                    subprocess, "CREATE_NO_WINDOW", 0)
+                | getattr(subprocess,
+                          "CREATE_NEW_PROCESS_GROUP", 0),
+                close_fds=True)
+        except OSError as exc:
+            return fail(
+                f"Aktualizácia zlyhala: pomocný skript sa "
+                f"nepodarilo spustiť ({exc}). Stará verzia "
+                "beží ďalej.")
+        deadline = time.monotonic() + 15
         helper_running = False
         while time.monotonic() < deadline:
             try:
@@ -417,18 +515,20 @@ def apply_update() -> tuple[bool, str]:
                 pass
             time.sleep(0.25)
         if not helper_running:
-            log.error("Pomocný skript aktualizácie nenabehol, "
-                      "appka zostáva bežať.")
-            return False, ("Aktualizácia zlyhala: pomocný skript "
-                           "nenabehol. Stará verzia beží ďalej.")
+            return fail(
+                "Aktualizácia zlyhala: pomocný skript "
+                "nenabehol (detail v .update/update.log). "
+                "Stará verzia beží ďalej.")
+        with _lock:
+            _state["progress"] = "Reštartujem appku…"
         log.info("Aktualizácia %s stiahnutá a overená, "
-                 "appka sa reštartuje.", release["version"])
-        return True, (f"Aktualizácia {release['version']} je "
+                 "appka sa reštartuje.", version_label)
+        return True, (f"Aktualizácia {version_label} je "
                       "stiahnutá. Appka sa teraz reštartuje.")
     except Exception as exc:
         log.exception("Aktualizácia zlyhala")
-        return False, (f"Aktualizácia zlyhala: {exc}. "
-                       "Stará verzia beží ďalej.")
+        return fail(f"Aktualizácia zlyhala: {exc}. "
+                    "Stará verzia beží ďalej.")
     finally:
         with _lock:
             _state["applying"] = False

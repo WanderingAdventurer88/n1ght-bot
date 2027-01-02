@@ -119,7 +119,9 @@ def main() -> None:
                  "nespúšťam.", port)
         if "--no-browser" not in sys.argv and not server_mode():
             if "--browser" in sys.argv or not desktop.open_window(
-                    f"http://127.0.0.1:{port}"):
+                    f"http://127.0.0.1:{port}",
+                    minimize_to_tray=False,
+                    start_tray_icon=False):
                 webbrowser.open(f"http://127.0.0.1:{port}")
         return
 
@@ -207,8 +209,19 @@ def main() -> None:
                 log.info("Dashboard beží v prehliadači na "
                          "http://127.0.0.1:%s, bot zostáva bežať.",
                          port)
+                # Aj bez natívneho okna musí byť ikona pri
+                # hodinách s menu N1GHT Bot / Vypnúť.
+                desktop.start_tray(
+                    lambda: webbrowser.open(
+                        f"http://127.0.0.1:{port}"),
+                    lambda: threading.Thread(
+                        target=server.shutdown,
+                        daemon=True).start())
                 webbrowser.open(f"http://127.0.0.1:{port}")
-                server.serve_forever()
+                try:
+                    server.serve_forever()
+                finally:
+                    desktop.stop_tray()
             else:
                 log.info("Okno appky zavreté, vypínam bota.")
                 server.shutdown()

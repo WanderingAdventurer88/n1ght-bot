@@ -63,6 +63,87 @@ def _tray_labels() -> tuple[str, str]:
         return "N1GHT Bot", "Vypnúť"
 
 
+def _win32_signatures():
+    """Nastav ctypes podpisy Win32 funkcií (64-bit handle).
+
+    Bez argtypes/restype ctypes vracia handle ako 32-bit int a
+    oreže ho – HINSTANCE exe (0x140000000) sa zmení na 0 a HWND/
+    HMENU/HICON sa pri odovzdaní späť môžu poškodiť. Tray ikona
+    sa potom síce ukáže, ale pravý klik nemusí otvoriť menu
+    s položkami N1GHT Bot / Vypnúť (hlásené 2.1.2027).
+    """
+    import ctypes
+    from ctypes import wintypes
+    user32, shell32 = ctypes.windll.user32, ctypes.windll.shell32
+    kernel32 = ctypes.windll.kernel32
+    vp = ctypes.c_void_p
+    kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+    kernel32.GetModuleHandleW.restype = vp
+    user32.RegisterClassW.argtypes = [vp]
+    user32.RegisterClassW.restype = wintypes.ATOM
+    user32.RegisterWindowMessageW.argtypes = [wintypes.LPCWSTR]
+    user32.RegisterWindowMessageW.restype = wintypes.UINT
+    user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR,
+        wintypes.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, vp, vp, vp, vp]
+    user32.CreateWindowExW.restype = vp
+    user32.DestroyWindow.argtypes = [vp]
+    user32.DestroyWindow.restype = wintypes.BOOL
+    user32.DefWindowProcW.argtypes = [vp, wintypes.UINT,
+                                      wintypes.WPARAM,
+                                      wintypes.LPARAM]
+    user32.DefWindowProcW.restype = ctypes.c_ssize_t
+    user32.PostMessageW.argtypes = [vp, wintypes.UINT,
+                                    wintypes.WPARAM,
+                                    wintypes.LPARAM]
+    user32.PostMessageW.restype = wintypes.BOOL
+    user32.SendMessageW.argtypes = [vp, wintypes.UINT,
+                                    wintypes.WPARAM,
+                                    wintypes.LPARAM]
+    user32.SendMessageW.restype = ctypes.c_ssize_t
+    user32.GetMessageW.argtypes = [vp, vp, wintypes.UINT,
+                                   wintypes.UINT]
+    user32.GetMessageW.restype = wintypes.BOOL
+    user32.TranslateMessage.argtypes = [vp]
+    user32.DispatchMessageW.argtypes = [vp]
+    user32.DispatchMessageW.restype = ctypes.c_ssize_t
+    user32.PostQuitMessage.argtypes = [ctypes.c_int]
+    user32.CreatePopupMenu.argtypes = []
+    user32.CreatePopupMenu.restype = vp
+    user32.AppendMenuW.argtypes = [vp, wintypes.UINT,
+                                   ctypes.c_size_t,
+                                   wintypes.LPCWSTR]
+    user32.AppendMenuW.restype = wintypes.BOOL
+    user32.SetMenuDefaultItem.argtypes = [vp, wintypes.UINT,
+                                          wintypes.UINT]
+    user32.SetMenuDefaultItem.restype = wintypes.BOOL
+    user32.TrackPopupMenu.argtypes = [
+        vp, wintypes.UINT, ctypes.c_int, ctypes.c_int,
+        ctypes.c_int, vp, vp]
+    user32.TrackPopupMenu.restype = wintypes.BOOL
+    user32.DestroyMenu.argtypes = [vp]
+    user32.DestroyMenu.restype = wintypes.BOOL
+    user32.GetCursorPos.argtypes = [vp]
+    user32.GetCursorPos.restype = wintypes.BOOL
+    user32.SetForegroundWindow.argtypes = [vp]
+    user32.SetForegroundWindow.restype = wintypes.BOOL
+    user32.LoadImageW.argtypes = [vp, wintypes.LPCWSTR,
+                                  wintypes.UINT, ctypes.c_int,
+                                  ctypes.c_int, wintypes.UINT]
+    user32.LoadImageW.restype = vp
+    user32.LoadIconW.argtypes = [vp, vp]
+    user32.LoadIconW.restype = vp
+    user32.DestroyIcon.argtypes = [vp]
+    user32.DestroyIcon.restype = wintypes.BOOL
+    shell32.ExtractIconW.argtypes = [vp, wintypes.LPCWSTR,
+                                     wintypes.UINT]
+    shell32.ExtractIconW.restype = vp
+    shell32.Shell_NotifyIconW.argtypes = [wintypes.DWORD, vp]
+    shell32.Shell_NotifyIconW.restype = wintypes.BOOL
+    return user32, shell32, kernel32
+
+
 class _NativeTray:
     """Tray ikona pri hodinách cez Win32 (ctypes, bez pystray).
 
@@ -95,6 +176,7 @@ class _NativeTray:
         self._ok = False
         self._wndproc_ref = None
         self._taskbar_created = 0
+        self._last_menu_at = 0.0
 
     # -- Win32 štruktúry -------------------------------------------
     def _structs(self, ctypes, wintypes):
@@ -119,7 +201,7 @@ class _NativeTray:
         return NOTIFYICONDATAW
 
     def _load_icon(self, ctypes, wintypes):
-        user32, shell32 = ctypes.windll.user32, ctypes.windll.shell32
+        user32, shell32, _kernel32 = _win32_signatures()
         # Ikona priamo z exe (naše logo), inak .ico vedľa appky.
         if getattr(sys, "frozen", False):
             icon = shell32.ExtractIconW(None, sys.executable, 0)
@@ -156,23 +238,36 @@ class _NativeTray:
         nid.uCallbackMessage = self._WM_TRAY
         nid.hIcon = self._hicon
         nid.szTip = "N1GHT Bot"
-        return bool(ctypes.windll.shell32.Shell_NotifyIconW(
+        _user32, shell32, _kernel32 = _win32_signatures()
+        return bool(shell32.Shell_NotifyIconW(
             action, ctypes.byref(nid)))
 
     def _show_menu(self):
         import ctypes
         from ctypes import wintypes
-        user32 = ctypes.windll.user32
+        # Jeden pravý klik vie prísť ako RBUTTONUP aj
+        # WM_CONTEXTMENU – menu ukáž len raz, inak sa po výbere
+        # položky otvorí znova a vyzerá, že Vypnúť nefunguje.
+        now = time.monotonic()
+        if now - self._last_menu_at < 0.4:
+            return
+        self._last_menu_at = now
+        user32, _shell32, _kernel32 = _win32_signatures()
         open_label, quit_label = _tray_labels()
         menu = user32.CreatePopupMenu()
         if not menu:
+            log.error("Tray menu sa nepodarilo vytvoriť.")
             return
         # Presne dve položky pod sebou: N1GHT Bot, pod tým Vypnúť.
         user32.AppendMenuW(menu, 0, self._ID_OPEN, open_label)
         user32.AppendMenuW(menu, 0, self._ID_QUIT, quit_label)
+        user32.SetMenuDefaultItem(menu, self._ID_OPEN, 0)
         point = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(point))
+        # Vlastník menu musí byť foreground okno, inak Windows
+        # menu hneď zavrie / kliky na položky nedoručí.
         user32.SetForegroundWindow(self._hwnd)
+        log.info("Tray menu: %s / %s.", open_label, quit_label)
         # TPM_RIGHTBUTTON | TPM_RETURNCMD
         cmd = user32.TrackPopupMenu(
             menu, 0x0002 | 0x0100, point.x, point.y, 0,
@@ -194,8 +289,7 @@ class _NativeTray:
     def _run(self):
         import ctypes
         from ctypes import wintypes
-        user32 = ctypes.windll.user32
-        kernel32 = ctypes.windll.kernel32
+        user32, _shell32, kernel32 = _win32_signatures()
         lresult = ctypes.c_ssize_t
         wndproc_type = ctypes.WINFUNCTYPE(
             lresult, wintypes.HWND, wintypes.UINT,
@@ -252,9 +346,11 @@ class _NativeTray:
                 pass
             self._taskbar_created = user32.RegisterWindowMessageW(
                 "TaskbarCreated")
+            # WS_EX_TOOLWINDOW | WS_POPUP: skryté okno, ktoré vie
+            # byť vlastníkom tray menu a foreground oknom.
             self._hwnd = user32.CreateWindowExW(
-                0, class_name, "N1GHT Bot", 0, 0, 0, 0, 0,
-                None, None, hinstance, None)
+                0x00000080, class_name, "N1GHT Bot", 0x80000000,
+                0, 0, 0, 0, None, None, hinstance, None)
             if not self._hwnd:
                 raise OSError("CreateWindowExW zlyhalo")
             self._hicon = self._load_icon(ctypes, wintypes)
@@ -288,8 +384,8 @@ class _NativeTray:
     def stop(self) -> None:
         if self._hwnd:
             try:
-                import ctypes
-                ctypes.windll.user32.PostMessageW(
+                user32, _shell32, _kernel32 = _win32_signatures()
+                user32.PostMessageW(
                     self._hwnd, self._WM_CLOSE, 0, 0)
             except Exception:
                 pass
@@ -369,10 +465,7 @@ _window_icon_handles: list = []
 
 def _load_window_icons():
     """Malá a veľká ikona okna z pribalenej ICO / exe."""
-    import ctypes
-    user32, shell32 = ctypes.windll.user32, ctypes.windll.shell32
-    user32.LoadImageW.restype = ctypes.c_void_p
-    shell32.ExtractIconW.restype = ctypes.c_void_p
+    user32, shell32, _kernel32 = _win32_signatures()
     candidates = []
     try:
         from . import installer
@@ -417,7 +510,25 @@ def _apply_window_icon_once() -> bool:
         return False
     import ctypes
     from ctypes import wintypes
-    user32 = ctypes.windll.user32
+    user32, _shell32, _kernel32 = _win32_signatures()
+    user32.IsWindowVisible.argtypes = [ctypes.c_void_p]
+    user32.IsWindowVisible.restype = wintypes.BOOL
+    user32.GetWindowThreadProcessId.argtypes = [
+        ctypes.c_void_p, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    user32.GetWindowTextLengthW.argtypes = [ctypes.c_void_p]
+    user32.GetWindowTextLengthW.restype = ctypes.c_int
+    user32.GetWindowTextW.argtypes = [ctypes.c_void_p,
+                                      wintypes.LPWSTR,
+                                      ctypes.c_int]
+    user32.GetWindowTextW.restype = ctypes.c_int
+    user32.EnumWindows.argtypes = [ctypes.c_void_p,
+                                   wintypes.LPARAM]
+    user32.EnumWindows.restype = wintypes.BOOL
+    user32.SetClassLongPtrW.argtypes = [ctypes.c_void_p,
+                                        ctypes.c_int,
+                                        ctypes.c_ssize_t]
+    user32.SetClassLongPtrW.restype = ctypes.c_ssize_t
     found: list[int] = []
     pid = os.getpid()
 
@@ -480,12 +591,15 @@ def _apply_window_icon() -> None:
                      daemon=True).start()
 
 
-def open_window(url: str, minimize_to_tray: bool = True) -> bool:
-    ok, _intentional = open_window_ex(url, minimize_to_tray)
+def open_window(url: str, minimize_to_tray: bool = True,
+                start_tray_icon: bool = True) -> bool:
+    ok, _intentional = open_window_ex(
+        url, minimize_to_tray, start_tray_icon=start_tray_icon)
     return ok
 
 
-def open_window_ex(url: str, minimize_to_tray: bool = True):
+def open_window_ex(url: str, minimize_to_tray: bool = True,
+                   start_tray_icon: bool = True):
     """Otvorí dashboard v natívnom okne; blokuje do zavretia.
 
     Vráti (True, True), ak používateľ okno/appku úmyselne
@@ -510,7 +624,10 @@ def open_window_ex(url: str, minimize_to_tray: bool = True):
         # používateľ ju tam hľadá a vie z nej appku otvoriť aj
         # ukončiť. Keď sa nepodarí, X appku normálne ukončí
         # (nesmie ostať bežať bez okna aj bez tray ikony).
-        tray_ok = _start_tray(window)
+        # Druhé spustenie appky (dashboard už beží) tray ikonu
+        # nerobí – inak sú pri hodinách dve ikony a pravý klik
+        # na starú kópiu neukazuje aktuálne menu.
+        tray_ok = _start_tray(window) if start_tray_icon else False
         _apply_window_icon()
         if not tray_ok:
             log.warning("Tray ikona nie je dostupná, X appku "
@@ -523,7 +640,8 @@ def open_window_ex(url: str, minimize_to_tray: bool = True):
             # ktorej sa nedá vypnúť inak než cez Správcu úloh
             # (hlásené 2.1.2027).
             global _intentional_quit
-            if _minimize_enabled() and _start_tray(window):
+            if start_tray_icon and _minimize_enabled() \
+                    and _start_tray(window):
                 log.info("Okno schované do tray, bot beží "
                          "na pozadí.")
                 window.hide()

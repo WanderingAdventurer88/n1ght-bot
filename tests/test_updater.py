@@ -145,3 +145,39 @@ class CheckTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ApplyFallbackTests(unittest.TestCase):
+    def test_latest_download_fallback_urls(self):
+        # Keď GitHub API zlyhá, aktualizácia sťahuje priamo
+        # najnovší release bez API – nesmie potichu nič nerobiť.
+        self.assertTrue(updater.LATEST_DOWNLOAD.endswith(
+            "/releases/latest/download/N1GHT-Bot.exe"))
+        self.assertEqual(updater.LATEST_CHECKSUM,
+                         updater.LATEST_DOWNLOAD + ".sha256")
+
+    def test_is_windows_exe_rejects_html(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            fake = Path(d) / "N1GHT-Bot.exe"
+            fake.write_bytes(b"<html>404</html>" * 100000)
+            self.assertFalse(updater._is_windows_exe(fake))
+            real = Path(d) / "real.exe"
+            real.write_bytes(b"MZ" + b"\0" * (1024 * 1024))
+            self.assertTrue(updater._is_windows_exe(real))
+
+    def test_apply_no_newer_version_message(self):
+        # API odpovedá a novšia verzia nie je: konkrétna hláška,
+        # nie ticho.
+        from unittest import mock
+        from n1ght_stream_bot import __version__
+        updater._release_cache = {
+            "version": __version__,
+            "asset_url": "https://example.com/N1GHT-Bot.exe"}
+        with mock.patch.object(updater.sys, "frozen", True,
+                               create=True):
+            ok, message = updater.apply_update()
+        self.assertFalse(ok)
+        self.assertIn("najnovšiu verziu", message)
+        self.assertEqual(updater.status()["last_error"], message)

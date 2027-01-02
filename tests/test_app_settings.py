@@ -242,3 +242,18 @@ class WindowProcessTests(unittest.TestCase):
                 mock.patch.object(desktop, "_MIN_WINDOW_SECONDS", 0):
             desktop.open_window("http://x")
         self.assertEqual(seen, {})
+
+
+class TrayMenuRegressionTest(unittest.TestCase):
+    def test_win32_signatures_and_menu_dedupe(self):
+        # Regresia 2.1.2027: pravý klik v tray neukazoval
+        # N1GHT Bot / Vypnúť. Handle musia mať 64-bit podpisy
+        # a menu sa nesmie otvoriť dvakrát z jedného kliku.
+        import inspect
+        from n1ght_stream_bot import desktop as d
+        src = inspect.getsource(d)
+        self.assertIn("_win32_signatures", src)
+        self.assertIn("CreatePopupMenu.restype", src)
+        self.assertIn("_last_menu_at", src)
+        self.assertIn("SetForegroundWindow", src)
+        self.assertEqual(d._tray_labels(), ("N1GHT Bot", "Vypnúť"))

@@ -31,7 +31,7 @@ class PatchNotesStateTest(unittest.TestCase):
         self.assertTrue(state["show"])
         self.assertFalse(state["fresh_install"])
         self.assertEqual([n["version"] for n in state["notes"]],
-                         ["1.7.4", "1.7.3", "1.7.2", "1.7.1", "1.7.0", "1.6.0", "1.5.0", "1.4.0", "1.3.0", "1.2.0", "1.1.3", "1.1.2", "1.1.1", "1.1.0"])
+                         ["1.7.5", "1.7.4", "1.7.3", "1.7.2", "1.7.1", "1.7.0", "1.6.0", "1.5.0", "1.4.0", "1.3.0", "1.2.0", "1.1.3", "1.1.2", "1.1.1", "1.1.0"])
 
     def test_no_show_after_acknowledge(self):
         cfg = config_with_seen("2026.12.31.2")
@@ -60,7 +60,7 @@ class PatchNotesStateTest(unittest.TestCase):
     def test_skipped_versions_show_all_in_between(self):
         state = patch_notes.state(config_with_seen("2026.12.31.1"))
         self.assertEqual([n["version"] for n in state["notes"]],
-                         ["1.7.4", "1.7.3", "1.7.2", "1.7.1", "1.7.0", "1.6.0", "1.5.0", "1.4.0", "1.3.0", "1.2.0", "1.1.3", "1.1.2", "1.1.1", "1.1.0", "1.0.0"])
+                         ["1.7.5", "1.7.4", "1.7.3", "1.7.2", "1.7.1", "1.7.0", "1.6.0", "1.5.0", "1.4.0", "1.3.0", "1.2.0", "1.1.3", "1.1.2", "1.1.1", "1.1.0", "1.0.0"])
 
     def test_categories_only_with_items_and_in_order(self):
         state = patch_notes.state(config_with_seen("2026.12.31.2"))
@@ -72,7 +72,7 @@ class PatchNotesStateTest(unittest.TestCase):
             self.assertTrue(category["items"])
         # História obsahuje aj predchádzajúce verzie pre kartu Novinky.
         self.assertEqual([n["version"] for n in state["history"]],
-                         ["1.7.4", "1.7.3", "1.7.2", "1.7.1", "1.7.0", "1.6.0", "1.5.0", "1.4.0", "1.3.0", "1.2.0", "1.1.3", "1.1.2", "1.1.1", "1.1.0", "1.0.0", "0.9.0"])
+                         ["1.7.5", "1.7.4", "1.7.3", "1.7.2", "1.7.1", "1.7.0", "1.6.0", "1.5.0", "1.4.0", "1.3.0", "1.2.0", "1.1.3", "1.1.2", "1.1.1", "1.1.0", "1.0.0", "0.9.0"])
 
     def test_current_notes_cover_new_features(self):
         text = json.dumps(patch_notes.notes_for("1.1.0"),
@@ -182,3 +182,14 @@ class PatchNotesApiTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PatchNotesOrderUiTest(unittest.TestCase):
+    def test_newest_at_bottom_near_ok_button(self):
+        # Ladislav 2.1.2027: najnovšie novinky dole pri tlačidle
+        # Rozumiem, okno odscrollované dole.
+        html = (ROOT / "static" / "index.html").read_text(
+            encoding="utf-8")
+        self.assertIn("[...entries].reverse()", html)
+        self.assertIn("body.scrollTop=body.scrollHeight", html)
+        self.assertIn("#patch-notes-body{overflow:auto", html)

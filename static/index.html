@@ -71,7 +71,8 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
 #update-banner .grow{flex:1;min-width:220px}
 #patch-notes-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.72);z-index:50;align-items:center;justify-content:center;padding:18px}
 #patch-notes-overlay.show{display:flex}
-#patch-notes-dialog{background:var(--card);border:1px solid var(--line);border-radius:16px;max-width:640px;width:100%;max-height:86vh;overflow:auto;padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.6)}
+#patch-notes-dialog{background:var(--card);border:1px solid var(--line);border-radius:16px;max-width:640px;width:100%;max-height:86vh;display:flex;flex-direction:column;padding:22px;box-shadow:0 18px 60px rgba(0,0,0,.6)}
+#patch-notes-body{overflow:auto;min-height:0}
 #patch-notes-dialog h2{font-size:22px;margin-right:36px}
 #patch-notes-close{float:right;background:transparent;border:1px solid var(--line);color:var(--text);padding:6px 12px}
 .patch-notes-version{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
@@ -80,7 +81,7 @@ button.ghost{background:transparent;border:1px solid var(--line);color:var(--tex
 .patch-notes-cat h4{margin:14px 0 6px;font-size:15px}
 .patch-notes-cat ul{margin:0;padding-left:20px}
 .patch-notes-cat li{margin:5px 0;line-height:1.45}
-#patch-notes-ok{width:100%;margin-top:20px;padding:13px;font-size:16px}
+#patch-notes-ok{width:100%;margin-top:20px;padding:13px;font-size:16px;flex:none}
 #quick-actions{display:none}
 #quick-actions-card{display:none}
 @media(max-width:820px){#quick-actions-card{display:block}}
@@ -1599,12 +1600,21 @@ async function checkUpdate(manual){
 }
 async function applyUpdate(){
  const btn=$('update-apply');btn.disabled=true;btn.textContent='Sťahujem aktualizáciu…';
+ $('update-banner').classList.add('show');
+ $('update-notes').textContent='Sťahujem aktualizáciu, chvíľu to potrvá…';
  try{
-  const r=await (await fetch('/api/update/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
-  $('update-notes').textContent=r.message||'';
+  const resp=await fetch('/api/update/apply',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  const r=await resp.json().catch(()=>({}));
+  // Aj chyba (403/401/500) musí byť vidieť – klik nesmie
+  // vyzerať, že aktualizácia nič nerobí.
+  const msg=r.message||r.error||('Aktualizácia zlyhala (chyba '+resp.status+'), stará verzia beží ďalej.');
+  $('update-notes').textContent=msg;
+  if($('update-status'))$('update-status').textContent=msg;
   if(!r.ok){btn.disabled=false;btn.textContent='Aktualizovať';}
   else btn.textContent='Reštartujem appku…';
- }catch(e){ $('update-notes').textContent='Aktualizácia zlyhala, stará verzia beží ďalej.';
+ }catch(e){ const msg='Aktualizácia zlyhala, stará verzia beží ďalej.';
+  $('update-notes').textContent=msg;
+  if($('update-status'))$('update-status').textContent=msg;
   btn.disabled=false;btn.textContent='Aktualizovať'; }
 }
 async function saveAppSettings(){
@@ -2131,9 +2141,15 @@ function openPatchNotes(history){
  if(!entries||!entries.length)return;
  $('patch-notes-title').textContent=history
   ?'📜 Patch notes':'🎉 Čo je nové vo verzii '+patchNotesData.current_version;
- $('patch-notes-body').innerHTML=patchNotesHtml(entries);
+ // Najnovšie novinky dole pri tlačidle Rozumiem (Ladislav
+ // 2.1.2027): poradie od najstaršej hore po najnovšiu dole
+ // a okno sa otvorí odscrollované dole, netreba scrollovať hore.
+ $('patch-notes-body').innerHTML=patchNotesHtml([...entries].reverse());
  $('patch-notes-overlay').classList.add('show');
- $('patch-notes-ok').focus();
+ const body=$('patch-notes-body');
+ body.scrollTop=body.scrollHeight;
+ $('patch-notes-ok').focus({preventScroll:true});
+ body.scrollTop=body.scrollHeight;
 }
 function closePatchNotes(){
  $('patch-notes-overlay').classList.remove('show');

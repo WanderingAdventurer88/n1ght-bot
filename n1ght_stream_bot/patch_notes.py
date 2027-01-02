@@ -20,6 +20,18 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.7.5",
+        "added": [],
+        "fixed": [
+            "Tray menu pri hodinách: pravý klik naozaj ukáže N1GHT Bot na otvorenie a pod tým Vypnúť. Opravené Win32 handle na 64-bit Windowse, duplicitné tray ikony z druhého spustenia a chýbajúca ikona pri záložnom otvorení v prehliadači.",
+            "Aktualizácia aplikácie už nerobí potichu nič: keď GitHub API zlyhá, stiahne najnovšiu verziu priamo, overí, že stiahnutý súbor je platná appka, a každú chybu ukáže priamo v banneri aktualizácie.",
+        ],
+        "changed": [
+            "Patch notes okno: najnovšie novinky sú dole pri tlačidle Rozumiem a okno sa otvorí odscrollované dole, netreba scrollovať hore.",
+        ],
+        "removed": [],
+    },
+    {
         "version": "1.7.4",
         "added": [],
         "fixed": [
