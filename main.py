@@ -95,6 +95,10 @@ def main() -> None:
                  ok, intentional)
         sys.exit(desktop.WINDOW_EXIT_QUIT if intentional
                  else desktop.WINDOW_EXIT_FAILED)
+    if not server_mode():
+        # Autostart po prihlásení: prepíš Run kľúč na aktuálnu
+        # cestu exe, ak appku používateľ presunul/aktualizoval.
+        desktop.heal_autostart()
     secrets_store.load_into_environ()
     from n1ght_stream_bot.bot import N1ghtStreamBot
     from n1ght_stream_bot.dashboard import serve, serve_in_thread
@@ -130,12 +134,48 @@ def main() -> None:
                   f"{code} (súbor dashboard-setup-code.txt vedľa .env)")
             bot.log("Dashboard čaká na vytvorenie hesla cez setup kód.")
     try:
-        if server_mode() or "--no-browser" in sys.argv:
+        if server_mode():
             serve(bot, port=port)
-        elif "--browser" in sys.argv:
-            threading.Timer(1.0, webbrowser.open,
-                            args=(f"http://127.0.0.1:{port}",)).start()
-            serve(bot, port=port)
+        elif "--no-browser" in sys.argv or "--browser" in sys.argv:
+            # Štart po prihlásení / v prehliadači: appka musí byť
+            # viditeľná pri hodinách a ukončiteľná z tray, inak
+            # vyzerá, že sa po zapnutí PC vôbec nespustila.
+            server = serve_in_thread(bot, port=port)
+
+            def _tray_open():
+                webbrowser.open(f"http://127.0.0.1:{port}")
+
+            def _tray_quit():
+                log.info("Ukončenie z tray ikony.")
+                desktop.stop_tray()
+                threading.Thread(target=server.shutdown,
+                                 daemon=True).start()
+
+            if desktop.start_tray(_tray_open, _tray_quit):
+                log.info("Appka beží na pozadí, ikona pri "
+                         "hodinách (klik = dashboard, pravý "
+                         "klik = Ukončiť).")
+            if "--browser" in sys.argv:
+                threading.Timer(1.0, _tray_open).start()
+            try:
+                # Čakaj, kým dashboard počúva; ukončenie z tray
+                # aj tlačidlom v appke server vypne a proces
+                # skončí sám (žiadny Správca úloh).
+                for _ in range(50):
+                    if _already_running(port):
+                        break
+                    threading.Event().wait(0.1)
+                while _already_running(port):
+                    threading.Event().wait(0.5)
+            except KeyboardInterrupt:
+                pass
+            finally:
+                desktop.stop_tray()
+                try:
+                    server.shutdown()
+                except Exception:
+                    pass
+                server.server_close()
         else:
             # Plnohodnotná appka: dashboard vo vlákne, natívne okno
             # v hlavnom vlákne. X okno minimalizuje do tray (bot

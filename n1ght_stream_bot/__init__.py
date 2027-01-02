@@ -1,2 +1,2 @@
 """N1GHT stream bot – Kick / Twitch / YouTube."""
-__version__ = "1.7.1"
+__version__ = "1.7.2"

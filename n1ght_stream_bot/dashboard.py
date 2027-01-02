@@ -1579,12 +1579,15 @@ def make_handler(bot: N1ghtStreamBot):
                 self._json(403, {"error": "Vypnutie je povolené len "
                                           "lokálne z tohto počítača."})
                 return
-            bot.log("Vypínam bota (stop-windows.bat).")
+            bot.log("Vypínam aplikáciu.")
             self._json(200, {"ok": True,
-                             "message": "Bot sa vypína."})
+                             "message": "Aplikácia sa vypína."})
             server = getattr(self, "server_ref", None) or self.server
             threading.Timer(0.3, server.shutdown).start()
             threading.Timer(0.4, desktop.close_window).start()
+            # Poistka: vypnutie nesmie visieť tak, že pomôže len
+            # Správca úloh (hlásené 2.1.2027).
+            threading.Timer(12, os._exit, args=(0,)).start()
 
         # ------------------------------------------------- prihlasovanie
         def _handle_login(self, data):

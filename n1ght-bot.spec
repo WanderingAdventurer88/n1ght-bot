@@ -9,7 +9,9 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=[("static", "static")],
-    hiddenimports=["webview", "pystray",
+    # Tray ikona je natívna cez Win32 (desktop.py), pystray
+    # netreba – v CI sa neinštaluje a v exe nikdy nebola.
+    hiddenimports=["webview",
                    "n1ght_stream_bot.locales.en",
                    "n1ght_stream_bot.locales.en_ui",
                    "n1ght_stream_bot.locales.en_server",

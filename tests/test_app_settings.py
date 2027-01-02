@@ -106,7 +106,10 @@ class DesktopWindowTests(unittest.TestCase):
                 mock.patch.object(desktop, "_MIN_WINDOW_SECONDS", 0):
             self.assertTrue(desktop.open_window("http://x"))
 
-    def test_tray_failure_minimizes_window(self):
+    def test_tray_failure_x_quits_app(self):
+        # Regresia 2.1.2027: pystray v exe chýbala, X len
+        # minimalizovalo na lištu a appka nešla vypnúť inak než
+        # cez Správcu úloh. Bez tray musí X appku ukončiť.
         module, window = _fake_webview(lambda **k: None)
         with mock.patch.dict("sys.modules", {"webview": module}), \
                 mock.patch.object(desktop, "_MIN_WINDOW_SECONDS", 0), \
@@ -115,8 +118,75 @@ class DesktopWindowTests(unittest.TestCase):
             self.assertTrue(desktop.open_window(
                 "http://x", minimize_to_tray=True))
             closing = window.events.closing.handlers[0]
+            self.assertTrue(closing())  # X okno zavrie
+            self.assertFalse(window.minimized)
+            self.assertTrue(desktop._intentional_quit)
+
+    def test_x_hides_to_tray_when_tray_works(self):
+        module, window = _fake_webview(lambda **k: None)
+        with mock.patch.dict("sys.modules", {"webview": module}), \
+                mock.patch.object(desktop, "_MIN_WINDOW_SECONDS", 0), \
+                mock.patch.object(desktop, "_start_tray",
+                                  return_value=True):
+            self.assertTrue(desktop.open_window(
+                "http://x", minimize_to_tray=True))
+            closing = window.events.closing.handlers[0]
             self.assertFalse(closing())  # X okno nezavrie
-            self.assertTrue(window.minimized)  # minimalizuje sa
+            self.assertTrue(window.hidden)  # schová sa do tray
+
+    def test_native_tray_no_pystray_needed(self):
+        # Tray je natívna cez Win32, CI pystray neinštaluje.
+        source = (ROOT / "n1ght_stream_bot" / "desktop.py").read_text(
+            encoding="utf-8")
+        self.assertIn("Shell_NotifyIconW", source)
+        spec = (ROOT / "n1ght-bot.spec").read_text(encoding="utf-8")
+        self.assertNotIn('"pystray"', spec)
+
+    def test_quit_button_in_settings(self):
+        self.assertIn("Ukončiť aplikáciu", INDEX)
+        self.assertIn("quitApp()", INDEX)
+        self.assertIn("/api/shutdown", INDEX)
+
+
+class AutostartHealTests(unittest.TestCase):
+    def _heal(self, config_autostart, run_value):
+        from n1ght_stream_bot import config as config_module
+        cfg = {"app": {"autostart": config_autostart}}
+        with mock.patch.object(desktop.os, "name", "nt"), \
+                mock.patch.object(desktop, "_run_value",
+                                  return_value=run_value), \
+                mock.patch.object(desktop, "_startup_approved",
+                                  return_value=True), \
+                mock.patch.object(desktop, "_autostart_command",
+                                  return_value='"C:\\novy\\N1GHT-Bot.exe" --no-browser'), \
+                mock.patch.object(desktop, "_write_autostart") as write, \
+                mock.patch.object(desktop, "_save_autostart_config"), \
+                mock.patch.object(config_module, "load_config",
+                                  return_value=cfg):
+            desktop.heal_autostart()
+        return write
+
+    def test_heal_rewrites_stale_path(self):
+        write = self._heal(True, '"C:\\stary\\N1GHT-Bot.exe" --no-browser')
+        write.assert_called_once_with(True)
+
+    def test_heal_respects_existing_run_key(self):
+        write = self._heal(None, '"C:\\stary\\N1GHT-Bot.exe" --no-browser')
+        write.assert_called_once_with(True)
+
+    def test_heal_off_does_nothing(self):
+        write = self._heal(False, '"C:\\x\\N1GHT-Bot.exe" --no-browser')
+        write.assert_not_called()
+
+    def test_heal_never_enabled_does_nothing(self):
+        write = self._heal(None, None)
+        write.assert_not_called()
+
+    def test_command_target_exists(self):
+        self.assertTrue(desktop._command_target_exists(
+            f'"{ROOT}" --no-browser'))
+        self.assertFalse(desktop._command_target_exists(
+            '"C:\\neexistuje\\N1GHT-Bot.exe" --no-browser'))
 
 
 class WindowProcessTests(unittest.TestCase):

@@ -11,6 +11,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -49,40 +50,317 @@ def _minimize_enabled() -> bool:
     return _minimize_to_tray
 
 
-def _start_tray(window) -> bool:
-    """Tray ikona (pystray): Otvoriť / Ukončiť. Bez nej sa okno
-    pri X normálne zavrie, aby používateľ nezostal bez appky."""
+def _tray_labels() -> tuple[str, str]:
+    """Popisky tray menu v jazyku appky."""
+    try:
+        from . import i18n
+        from .config import load_config
+        lang = (load_config().get("app") or {}).get("language", "sk")
+        return (i18n.t("Otvoriť N1GHT Bot", lang),
+                i18n.t("Ukončiť", lang))
+    except Exception:
+        return "Otvoriť N1GHT Bot", "Ukončiť"
+
+
+class _NativeTray:
+    """Tray ikona pri hodinách cez Win32 (ctypes, bez pystray).
+
+    pystray sa v CI builde neinštaluje, takže v exe nikdy nebola
+    a X len minimalizovalo okno na lištu bez možnosti ukončenia
+    (hlásené 2.1.2027). Natívne Shell_NotifyIcon nepotrebuje
+    žiadnu externú knižnicu, funguje v každom builde.
+    """
+
+    _WM_TRAY = 0x0400 + 20          # WM_APP + 20
+    _WM_COMMAND = 0x0111
+    _WM_DESTROY = 0x0002
+    _WM_CLOSE = 0x0010
+    _WM_LBUTTONUP = 0x0202
+    _WM_LBUTTONDBLCLK = 0x0203
+    _WM_RBUTTONUP = 0x0205
+    _WM_CONTEXTMENU = 0x007B
+    _NIM_ADD, _NIM_DELETE = 0, 2
+    _NIF_MESSAGE, _NIF_ICON, _NIF_TIP = 0x01, 0x02, 0x04
+    _ID_OPEN, _ID_QUIT = 1001, 1002
+
+    def __init__(self, on_open, on_quit):
+        self._on_open = on_open
+        self._on_quit = on_quit
+        self._hwnd = None
+        self._hicon = None
+        self._own_icon = False
+        self._thread = None
+        self._ready = threading.Event()
+        self._ok = False
+        self._wndproc_ref = None
+        self._taskbar_created = 0
+
+    # -- Win32 štruktúry -------------------------------------------
+    def _structs(self, ctypes, wintypes):
+        class NOTIFYICONDATAW(ctypes.Structure):
+            _fields_ = [
+                ("cbSize", wintypes.DWORD),
+                ("hWnd", wintypes.HWND),
+                ("uID", wintypes.UINT),
+                ("uFlags", wintypes.UINT),
+                ("uCallbackMessage", wintypes.UINT),
+                ("hIcon", wintypes.HICON),
+                ("szTip", wintypes.WCHAR * 128),
+                ("dwState", wintypes.DWORD),
+                ("dwStateMask", wintypes.DWORD),
+                ("szInfo", wintypes.WCHAR * 256),
+                ("uTimeout", wintypes.UINT),
+                ("szInfoTitle", wintypes.WCHAR * 64),
+                ("dwInfoFlags", wintypes.DWORD),
+                ("guidItem", ctypes.c_byte * 16),
+                ("hBalloonIcon", wintypes.HICON),
+            ]
+        return NOTIFYICONDATAW
+
+    def _load_icon(self, ctypes, wintypes):
+        user32, shell32 = ctypes.windll.user32, ctypes.windll.shell32
+        # Ikona priamo z exe (naše logo), inak .ico vedľa appky.
+        if getattr(sys, "frozen", False):
+            icon = shell32.ExtractIconW(None, sys.executable, 0)
+            if icon and int(icon) > 1:
+                self._own_icon = True
+                return icon
+        candidates = []
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            candidates.append(Path(meipass) / "n1ght-bot.ico")
+        candidates.append(Path(sys.executable).resolve().parent
+                          / "n1ght-bot.ico")
+        candidates.append(Path(__file__).resolve().parent.parent
+                          / "n1ght-bot.ico")
+        for candidate in candidates:
+            if candidate.is_file():
+                icon = user32.LoadImageW(
+                    None, str(candidate), 1, 32, 32, 0x0010)
+                if icon:
+                    self._own_icon = True
+                    return icon
+        # IDI_APPLICATION ako posledná záchrana.
+        return user32.LoadIconW(None, 32512)
+
+    def _notify(self, action) -> bool:
+        import ctypes
+        from ctypes import wintypes
+        nid_type = self._structs(ctypes, wintypes)
+        nid = nid_type()
+        nid.cbSize = ctypes.sizeof(nid_type)
+        nid.hWnd = self._hwnd
+        nid.uID = 1
+        nid.uFlags = self._NIF_MESSAGE | self._NIF_ICON | self._NIF_TIP
+        nid.uCallbackMessage = self._WM_TRAY
+        nid.hIcon = self._hicon
+        nid.szTip = "N1GHT Bot"
+        return bool(ctypes.windll.shell32.Shell_NotifyIconW(
+            action, ctypes.byref(nid)))
+
+    def _show_menu(self):
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        open_label, quit_label = _tray_labels()
+        menu = user32.CreatePopupMenu()
+        if not menu:
+            return
+        user32.AppendMenuW(menu, 0, self._ID_OPEN, open_label)
+        user32.AppendMenuW(menu, 0x0800, 0, None)  # oddeľovač
+        user32.AppendMenuW(menu, 0, self._ID_QUIT, quit_label)
+        point = wintypes.POINT()
+        user32.GetCursorPos(ctypes.byref(point))
+        user32.SetForegroundWindow(self._hwnd)
+        # TPM_RIGHTBUTTON | TPM_RETURNCMD
+        cmd = user32.TrackPopupMenu(
+            menu, 0x0002 | 0x0100, point.x, point.y, 0,
+            self._hwnd, None)
+        user32.PostMessageW(self._hwnd, 0, 0, 0)
+        user32.DestroyMenu(menu)
+        if cmd == self._ID_OPEN:
+            self._safe(self._on_open)
+        elif cmd == self._ID_QUIT:
+            self._safe(self._on_quit)
+
+    @staticmethod
+    def _safe(callback):
+        try:
+            callback()
+        except Exception:
+            log.exception("Tray akcia zlyhala.")
+
+    def _run(self):
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        lresult = ctypes.c_ssize_t
+        wndproc_type = ctypes.WINFUNCTYPE(
+            lresult, wintypes.HWND, wintypes.UINT,
+            wintypes.WPARAM, wintypes.LPARAM)
+
+        def wndproc(hwnd, msg, wparam, lparam):
+            if msg == self._WM_TRAY:
+                event = lparam & 0xFFFF
+                if event in (self._WM_LBUTTONUP,
+                             self._WM_LBUTTONDBLCLK):
+                    self._safe(self._on_open)
+                elif event in (self._WM_RBUTTONUP,
+                               self._WM_CONTEXTMENU):
+                    self._show_menu()
+                return 0
+            if self._taskbar_created and \
+                    msg == self._taskbar_created:
+                self._notify(self._NIM_ADD)
+                return 0
+            if msg == self._WM_CLOSE:
+                self._notify(self._NIM_DELETE)
+                user32.DestroyWindow(hwnd)
+                return 0
+            if msg == self._WM_DESTROY:
+                user32.PostQuitMessage(0)
+                return 0
+            return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+        self._wndproc_ref = wndproc_type(wndproc)
+
+        class WNDCLASSW(ctypes.Structure):
+            _fields_ = [
+                ("style", wintypes.UINT),
+                ("lpfnWndProc", wndproc_type),
+                ("cbClsExtra", ctypes.c_int),
+                ("cbWndExtra", ctypes.c_int),
+                ("hInstance", wintypes.HINSTANCE),
+                ("hIcon", wintypes.HICON),
+                ("hCursor", wintypes.HANDLE),
+                ("hbrBackground", wintypes.HANDLE),
+                ("lpszMenuName", wintypes.LPCWSTR),
+                ("lpszClassName", wintypes.LPCWSTR),
+            ]
+
+        try:
+            hinstance = kernel32.GetModuleHandleW(None)
+            class_name = "N1GHTBotTrayWindow"
+            wc = WNDCLASSW()
+            wc.lpfnWndProc = self._wndproc_ref
+            wc.hInstance = hinstance
+            wc.lpszClassName = class_name
+            if not user32.RegisterClassW(ctypes.byref(wc)):
+                # Trieda už môže existovať z predchádzajúceho tray.
+                pass
+            self._taskbar_created = user32.RegisterWindowMessageW(
+                "TaskbarCreated")
+            self._hwnd = user32.CreateWindowExW(
+                0, class_name, "N1GHT Bot", 0, 0, 0, 0, 0,
+                None, None, hinstance, None)
+            if not self._hwnd:
+                raise OSError("CreateWindowExW zlyhalo")
+            self._hicon = self._load_icon(ctypes, wintypes)
+            self._ok = self._notify(self._NIM_ADD)
+            if not self._ok:
+                raise OSError("Shell_NotifyIconW zlyhalo")
+            log.info("Tray ikona pri hodinách je aktívna.")
+        except Exception:
+            log.exception("Natívna tray ikona sa nepodarila.")
+            self._ok = False
+        finally:
+            self._ready.set()
+        if not self._ok:
+            return
+        msg = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+        if self._own_icon and self._hicon:
+            user32.DestroyIcon(self._hicon)
+
+    def start(self) -> bool:
+        if os.name != "nt":
+            return False
+        self._thread = threading.Thread(
+            target=self._run, name="n1ght-tray", daemon=True)
+        self._thread.start()
+        self._ready.wait(timeout=5)
+        return self._ok
+
+    def stop(self) -> None:
+        if self._hwnd:
+            try:
+                import ctypes
+                ctypes.windll.user32.PostMessageW(
+                    self._hwnd, self._WM_CLOSE, 0, 0)
+            except Exception:
+                pass
+            self._hwnd = None
+
+
+def start_tray(on_open, on_quit) -> bool:
+    """Tray ikona pri hodinách: klik otvorí, pravý klik menu
+    Otvoriť / Ukončiť. Natívne cez Win32, bez externej knižnice."""
     global _tray_icon
     if _tray_icon is not None:
         return True
+    tray = _NativeTray(on_open, on_quit)
+    if tray.start():
+        _tray_icon = tray
+        return True
+    # Záloha pre vývojové prostredie s pystray.
     try:
         import pystray
         from PIL import Image
         icon_path = _icon_path()
         image = Image.open(icon_path) if icon_path else \
             Image.new("RGBA", (64, 64), (225, 29, 72, 255))
-
-        def _open(icon, item):
-            window.show()
-
-        def _quit(icon, item):
-            global _intentional_quit
-            _intentional_quit = True
-            icon.stop()
-            window.destroy()
-
+        open_label, quit_label = _tray_labels()
         _tray_icon = pystray.Icon(
             "N1GHT Bot", image, "N1GHT Bot",
             menu=pystray.Menu(
-                pystray.MenuItem("Otvoriť N1GHT Bot", _open,
+                pystray.MenuItem(open_label,
+                                 lambda icon, item: on_open(),
                                  default=True),
-                pystray.MenuItem("Ukončiť", _quit)))
+                pystray.MenuItem(quit_label,
+                                 lambda icon, item: on_quit())))
         _tray_icon.run_detached()
         return True
-    except Exception:
-        log.exception("Tray ikona sa nepodarila, X okno zavrie.")
+    except ImportError:
+        log.info("Tray ikona nie je dostupná (nie Windows).")
         _tray_icon = None
         return False
+    except Exception:
+        log.exception("Tray ikona sa nepodarila.")
+        _tray_icon = None
+        return False
+
+
+def stop_tray() -> None:
+    global _tray_icon
+    tray, _tray_icon = _tray_icon, None
+    if tray is None:
+        return
+    try:
+        tray.stop()
+    except Exception:
+        pass
+
+
+def _start_tray(window) -> bool:
+    """Tray pre okno appky. Bez nej X okno normálne zavrie,
+    aby používateľ nezostal bez appky aj bez tray ikony."""
+    def _open():
+        try:
+            window.restore()
+        except Exception:
+            pass
+        window.show()
+
+    def _quit():
+        global _intentional_quit
+        _intentional_quit = True
+        stop_tray()
+        window.destroy()
+
+    return start_tray(_open, _quit)
 
 
 def open_window(url: str, minimize_to_tray: bool = True) -> bool:
@@ -111,30 +389,29 @@ def open_window_ex(url: str, minimize_to_tray: bool = True):
         window = webview.create_window(
             "N1GHT Bot", url, width=1280, height=860,
             min_size=(900, 600), background_color="#0a0a0c")
+        # Tray ikona pri hodinách hneď od štartu, nie až po X –
+        # používateľ ju tam hľadá a vie z nej appku otvoriť aj
+        # ukončiť. Keď sa nepodarí, X appku normálne ukončí
+        # (nesmie ostať bežať bez okna aj bez tray ikony).
+        tray_ok = _start_tray(window)
+        if not tray_ok:
+            log.warning("Tray ikona nie je dostupná, X appku "
+                        "ukončí.")
+
         def _on_closing():
-            # X = minimalizovať do tray a nechať bota bežať na
-            # pozadí, ak je to zapnuté v Nastaveniach aplikácie.
-            # Ak tray zlyhá, okno necháme otvorené – appka nesmie
-            # potichu zmiznúť bez okna aj bez tray ikony.
+            # X = schovať do tray a nechať bota bežať na pozadí,
+            # ak je to zapnuté v Nastaveniach a tray naozaj beží.
+            # Inak X appku ukončí – žiadna pasca na lište, z
+            # ktorej sa nedá vypnúť inak než cez Správcu úloh
+            # (hlásené 2.1.2027).
             global _intentional_quit
-            if _minimize_enabled():
-                if _start_tray(window):
-                    log.info("Okno minimalizované do tray, bot "
-                             "beží na pozadí.")
-                    window.hide()
-                    return False
-                # Tray v exe nemusí byť (pystray sa v CI
-                # neinštaluje) – minimalizuj na lištu, bot
-                # beží ďalej a okno sa dá obnoviť z lišty.
-                log.info("Tray ikona nie je dostupná, okno "
-                         "minimalizujem na lištu, bot beží "
+            if _minimize_enabled() and _start_tray(window):
+                log.info("Okno schované do tray, bot beží "
                          "na pozadí.")
-                try:
-                    window.minimize()
-                except Exception:
-                    log.exception("Minimalizácia okna zlyhala.")
+                window.hide()
                 return False
             _intentional_quit = True
+            stop_tray()
             return True
 
         try:
@@ -147,6 +424,7 @@ def open_window_ex(url: str, minimize_to_tray: bool = True):
         # Ikona exe aj tray zostáva naše logo.
         started = time.monotonic()
         webview.start()
+        stop_tray()
         elapsed = time.monotonic() - started
         log.info("Natívne okno skončilo po %.1f s (úmyselné "
                  "ukončenie: %s).", elapsed, _intentional_quit)
@@ -221,6 +499,7 @@ def close_window() -> None:
     global _intentional_quit, _parent_closing
     _intentional_quit = True
     _parent_closing = True
+    stop_tray()
     child = _window_child
     if child is not None and child.poll() is None:
         try:
@@ -235,6 +514,10 @@ def close_window() -> None:
         pass
 
 
+_APPROVED_KEY = (r"Software\Microsoft\Windows\CurrentVersion"
+                 r"\Explorer\StartupApproved\Run")
+
+
 def _autostart_command() -> str:
     if getattr(sys, "frozen", False):
         return f'"{Path(sys.executable).resolve()}" --no-browser'
@@ -244,16 +527,85 @@ def _autostart_command() -> str:
     return f'"{exe}" "{main}" --no-browser'
 
 
+def _run_value() -> str | None:
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            _RUN_KEY) as key:
+            value, _ = winreg.QueryValueEx(key, _RUN_NAME)
+        return str(value) if value else None
+    except OSError:
+        return None
+
+
+def _startup_approved() -> bool:
+    """False, ak autostart vypol Správca úloh (StartupApproved).
+
+    Run kľúč vtedy existuje, ale Windows appku po prihlásení
+    nespustí – prepínač v appke by klamal, že je zapnutý.
+    """
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                            _APPROVED_KEY) as key:
+            value, _ = winreg.QueryValueEx(key, _RUN_NAME)
+        # Prvý bajt: 2 = povolené, 3 = zakázané v Správcovi úloh.
+        return not value or value[0] != 3
+    except OSError:
+        return True
+
+
+def _command_target_exists(command: str) -> bool:
+    target = command.strip()
+    if target.startswith('"'):
+        end = target.find('"', 1)
+        target = target[1:end] if end > 0 else target.strip('"')
+    else:
+        target = target.split(" ")[0]
+    return bool(target) and Path(target).exists()
+
+
 def autostart_enabled() -> bool:
     if os.name != "nt":
         return False
+    value = _run_value()
+    return bool(value) and _command_target_exists(value) \
+        and _startup_approved()
+
+
+def _save_autostart_config(enabled: bool) -> None:
     try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
-            value, _ = winreg.QueryValueEx(key, _RUN_NAME)
-        return bool(value)
-    except OSError:
-        return False
+        from .config import load_config, save_config
+        cfg = load_config()
+        cfg.setdefault("app", {})["autostart"] = bool(enabled)
+        save_config(cfg)
+    except Exception:
+        log.exception("Autostart sa nepodarilo uložiť do configu.")
+
+
+def _write_autostart(enabled: bool) -> None:
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER,
+                          _RUN_KEY) as key:
+        if enabled:
+            winreg.SetValueEx(key, _RUN_NAME, 0, winreg.REG_SZ,
+                              _autostart_command())
+        else:
+            try:
+                winreg.DeleteValue(key, _RUN_NAME)
+            except FileNotFoundError:
+                pass
+    if enabled:
+        # Zruš prípadný zákaz zo Správcu úloh, prepínač v appke
+        # je rozhodnutie používateľa.
+        try:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER,
+                                  _APPROVED_KEY) as key:
+                winreg.SetValueEx(
+                    key, _RUN_NAME, 0, winreg.REG_BINARY,
+                    bytes([2]) + bytes(11))
+        except OSError:
+            pass
 
 
 def set_autostart(enabled: bool) -> tuple[bool, str]:
@@ -261,19 +613,47 @@ def set_autostart(enabled: bool) -> tuple[bool, str]:
     if os.name != "nt":
         return False, "Autostart je dostupný len vo Windowse."
     try:
-        import winreg
-        with winreg.CreateKey(winreg.HKEY_CURRENT_USER,
-                              _RUN_KEY) as key:
-            if enabled:
-                winreg.SetValueEx(key, _RUN_NAME, 0, winreg.REG_SZ,
-                                  _autostart_command())
-            else:
-                try:
-                    winreg.DeleteValue(key, _RUN_NAME)
-                except FileNotFoundError:
-                    pass
+        _write_autostart(bool(enabled))
     except OSError as exc:
         return False, f"Autostart sa nepodarilo nastaviť: {exc}"
-    return True, ("Appka sa spustí sama po prihlásení do Windows."
+    _save_autostart_config(bool(enabled))
+    log.info("Autostart po prihlásení: %s (%s).",
+             "zapnutý" if enabled else "vypnutý",
+             _autostart_command() if enabled else "-")
+    return True, ("Appka sa spustí sama po prihlásení do Windows "
+                  "a ukáže sa ikona pri hodinách."
                   if enabled else
                   "Autostart po prihlásení je vypnutý.")
+
+
+def heal_autostart() -> None:
+    """Oprav autostart pri každom štarte appky.
+
+    Keď používateľ exe presunie alebo prepíše novou verziou na
+    inom mieste, Run kľúč ukazuje na starú cestu a Windows po
+    prihlásení nespustí nič (hlásené 2.1.2027). Ak je autostart
+    zapnutý v configu alebo Run kľúč existuje, prepíš ho na
+    aktuálnu cestu exe.
+    """
+    if os.name != "nt":
+        return
+    try:
+        from .config import load_config
+        wanted = (load_config().get("app") or {}).get("autostart")
+    except Exception:
+        wanted = None
+    value = _run_value()
+    if wanted is False:
+        return
+    if wanted is not True and not value:
+        return
+    command = _autostart_command()
+    if value != command or not _startup_approved():
+        try:
+            _write_autostart(True)
+            log.info("Autostart opravený na aktuálnu cestu: %s",
+                     command)
+        except OSError:
+            log.exception("Autostart sa nepodarilo opraviť.")
+    if wanted is None:
+        _save_autostart_config(True)

@@ -902,7 +902,8 @@ novšia verzia, hore vyskočí banner s tlačidlom Aktualizovať.
 Nastavenia a body ostanú zachované. Keď appka beží v tray, otvoríš ju
 kliknutím na ikonu N1GHT pri hodinách, tam ju vieš aj ukončiť.</p>
 <p class="muted" id="update-status"></p>
-<button class="ghost" onclick="checkUpdate(true)">Skontrolovať aktualizácie</button></div>
+<button class="ghost" onclick="checkUpdate(true)">Skontrolovať aktualizácie</button>
+<button class="ghost" onclick="quitApp()">⏻ Ukončiť aplikáciu</button></div>
 <div class="item"><b>📱 Ovládanie z mobilu</b>
 <p class="muted">Dashboard vieš ovládať aj z telefónu cez tunelovú adresu.
 Na počítači heslo netreba, <b>v mobile sa prihlásiš heslom</b> nižšie.
@@ -1611,6 +1612,11 @@ async function saveAppSettings(){
   body:JSON.stringify({update_notifications:$('app-update-notifications').checked,
    minimize_to_tray:$('app-minimize-tray').checked})})).json();
  $('update-status').textContent=r.message||'';
+}
+async function quitApp(){
+ if(!confirm('Naozaj ukončiť N1GHT Bot? Bot prestane bežať.'))return;
+ try{await fetch('/api/shutdown',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});}catch(e){}
+ $('update-status').textContent='Aplikácia sa vypína…';
 }
 async function saveAutostart(){
  const r=await (await fetch('/api/app/autostart',{method:'POST',headers:{'Content-Type':'application/json'},

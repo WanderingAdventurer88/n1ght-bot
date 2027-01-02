@@ -1681,4 +1681,11 @@ TRANSLATIONS.update({
     'Testovacie uvítanie sa nepodarilo odoslať.': 'L’accueil de test n’a pas pu être envoyé.',
     'Testovacia správa odoslaná do kanála oznámení.': 'Message de test envoyé dans le salon des annonces.',
     'Testovaciu správu sa nepodarilo odoslať.': 'Le message de test n’a pas pu être envoyé.',
+    '⏻ Ukončiť aplikáciu': "⏻ Quitter l'application",
+    'Naozaj ukončiť N1GHT Bot? Bot prestane bežať.': "Quitter vraiment N1GHT Bot ? Le bot va s'arrêter.",
+    'Aplikácia sa vypína…': "L'application se ferme…",
+    'Otvoriť N1GHT Bot': 'Ouvrir N1GHT Bot',
+    'Tlačidlo Ukončiť aplikáciu v Nastaveniach, appku vieš vypnúť aj odtiaľ.': "Un bouton Quitter l'application dans les Paramètres, tu peux aussi fermer l'application depuis là.",
+    'Tray ikona pri hodinách naozaj funguje: je viditeľná od štartu appky, klik ju otvorí a pravý klik má Otvoriť a Ukončiť. X okno schová do tray a bot beží na pozadí, už sa nestane, že appka ostane na lište a vypnúť ide len cez Správcu úloh.': "L'icône dans la zone de notification près de l'horloge fonctionne vraiment : elle est visible dès le démarrage de l'application, un clic l'ouvre et le clic droit propose Ouvrir et Terminer. La croix masque la fenêtre dans la zone de notification et le bot continue en arrière-plan, l'application ne restera plus dans la barre des tâches sans moyen de la quitter autrement que par le Gestionnaire des tâches.",
+    'Autostart po prihlásení do Windows: appka si pri štarte sama opraví cestu v registri, ak si exe presunul alebo aktualizoval, a po zapnutí PC sa ukáže ikona pri hodinách, z ktorej appku otvoríš aj ukončíš.': "Démarrage automatique après la connexion à Windows : l'application corrige seule son chemin dans le registre au démarrage si tu as déplacé ou mis à jour l'exe, et après l'allumage du PC l'icône près de l'horloge apparaît, d'où tu peux ouvrir et quitter l'application.",
 })

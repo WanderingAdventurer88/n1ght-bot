@@ -2003,4 +2003,11 @@ TRANSLATIONS.update({
     'Testovacie uvítanie sa nepodarilo odoslať.': 'A teszt üdvözlést nem sikerült elküldeni.',
     'Testovacia správa odoslaná do kanála oznámení.': 'Tesztüzenet elküldve a bejelentési csatornára.',
     'Testovaciu správu sa nepodarilo odoslať.': 'A tesztüzenetet nem sikerült elküldeni.',
+    '⏻ Ukončiť aplikáciu': '⏻ Alkalmazás bezárása',
+    'Naozaj ukončiť N1GHT Bot? Bot prestane bežať.': 'Biztosan bezárod a N1GHT Botot? A bot leáll.',
+    'Aplikácia sa vypína…': 'Az alkalmazás bezárul…',
+    'Otvoriť N1GHT Bot': 'N1GHT Bot megnyitása',
+    'Tlačidlo Ukončiť aplikáciu v Nastaveniach, appku vieš vypnúť aj odtiaľ.': 'Alkalmazás bezárása gomb a Beállításokban, az alkalmazást onnan is bezárhatod.',
+    'Tray ikona pri hodinách naozaj funguje: je viditeľná od štartu appky, klik ju otvorí a pravý klik má Otvoriť a Ukončiť. X okno schová do tray a bot beží na pozadí, už sa nestane, že appka ostane na lište a vypnúť ide len cez Správcu úloh.': 'Az óra melletti tálcaikon tényleg működik: az alkalmazás indításától látható, kattintásra megnyílik, jobb kattintásra Megnyitás és Befejezés van. Az X elrejti az ablakot a tálcára és a bot a háttérben fut tovább, az alkalmazás nem marad többé a tálcán úgy, hogy csak a Feladatkezelővel lehessen bezárni.',
+    'Autostart po prihlásení do Windows: appka si pri štarte sama opraví cestu v registri, ak si exe presunul alebo aktualizoval, a po zapnutí PC sa ukáže ikona pri hodinách, z ktorej appku otvoríš aj ukončíš.': 'Automatikus indítás a Windowsba való bejelentkezés után: az alkalmazás indításkor maga javítja a beállításjegyzékbeli útvonalat, ha áthelyezted vagy frissítetted az exe-t, és a PC bekapcsolása után megjelenik az óra melletti ikon, ahonnan megnyithatod és bezárhatod az alkalmazást.',
 })

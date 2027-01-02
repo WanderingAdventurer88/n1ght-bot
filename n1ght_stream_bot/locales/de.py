@@ -1976,4 +1976,11 @@ TRANSLATIONS.update({
     'Testovacie uvítanie sa nepodarilo odoslať.': 'Test-Begrüßung konnte nicht gesendet werden.',
     'Testovacia správa odoslaná do kanála oznámení.': 'Testnachricht an den Ankündigungskanal gesendet.',
     'Testovaciu správu sa nepodarilo odoslať.': 'Testnachricht konnte nicht gesendet werden.',
+    '⏻ Ukončiť aplikáciu': '⏻ App beenden',
+    'Naozaj ukončiť N1GHT Bot? Bot prestane bežať.': 'N1GHT Bot wirklich beenden? Der Bot wird gestoppt.',
+    'Aplikácia sa vypína…': 'Die App wird beendet…',
+    'Otvoriť N1GHT Bot': 'N1GHT Bot öffnen',
+    'Tlačidlo Ukončiť aplikáciu v Nastaveniach, appku vieš vypnúť aj odtiaľ.': 'Eine Schaltfläche App beenden in den Einstellungen, du kannst die App auch von dort schließen.',
+    'Tray ikona pri hodinách naozaj funguje: je viditeľná od štartu appky, klik ju otvorí a pravý klik má Otvoriť a Ukončiť. X okno schová do tray a bot beží na pozadí, už sa nestane, že appka ostane na lište a vypnúť ide len cez Správcu úloh.': 'Das Tray-Symbol bei der Uhr funktioniert jetzt wirklich: Es ist ab App-Start sichtbar, ein Klick öffnet die App und Rechtsklick bietet Öffnen und Beenden. X versteckt das Fenster im Tray und der Bot läuft im Hintergrund weiter, die App bleibt nicht mehr auf der Taskleiste ohne Möglichkeit zum Beenden außer über den Task-Manager.',
+    'Autostart po prihlásení do Windows: appka si pri štarte sama opraví cestu v registri, ak si exe presunul alebo aktualizoval, a po zapnutí PC sa ukáže ikona pri hodinách, z ktorej appku otvoríš aj ukončíš.': 'Autostart nach der Anmeldung bei Windows: Die App korrigiert ihren Registry-Pfad beim Start selbst, wenn du die exe verschoben oder aktualisiert hast, und nach dem Einschalten des PCs erscheint das Symbol bei der Uhr, über das du die App öffnen und beenden kannst.',
 })

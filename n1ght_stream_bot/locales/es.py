@@ -1672,4 +1672,11 @@ TRANSLATIONS.update({
     'Testovacie uvítanie sa nepodarilo odoslať.': 'No se pudo enviar la bienvenida de prueba.',
     'Testovacia správa odoslaná do kanála oznámení.': 'Mensaje de prueba enviado al canal de anuncios.',
     'Testovaciu správu sa nepodarilo odoslať.': 'No se pudo enviar el mensaje de prueba.',
+    '⏻ Ukončiť aplikáciu': '⏻ Cerrar la aplicación',
+    'Naozaj ukončiť N1GHT Bot? Bot prestane bežať.': '¿Seguro que quieres cerrar N1GHT Bot? El bot dejará de funcionar.',
+    'Aplikácia sa vypína…': 'La aplicación se está cerrando…',
+    'Otvoriť N1GHT Bot': 'Abrir N1GHT Bot',
+    'Tlačidlo Ukončiť aplikáciu v Nastaveniach, appku vieš vypnúť aj odtiaľ.': 'Un botón Cerrar la aplicación en Ajustes, también puedes cerrar la aplicación desde ahí.',
+    'Tray ikona pri hodinách naozaj funguje: je viditeľná od štartu appky, klik ju otvorí a pravý klik má Otvoriť a Ukončiť. X okno schová do tray a bot beží na pozadí, už sa nestane, že appka ostane na lište a vypnúť ide len cez Správcu úloh.': 'El icono de la bandeja junto al reloj funciona de verdad: es visible desde el inicio de la aplicación, un clic la abre y el clic derecho ofrece Abrir y Terminar. La X oculta la ventana en la bandeja y el bot sigue funcionando en segundo plano, la aplicación ya no se quedará en la barra de tareas sin forma de cerrarla salvo con el Administrador de tareas.',
+    'Autostart po prihlásení do Windows: appka si pri štarte sama opraví cestu v registri, ak si exe presunul alebo aktualizoval, a po zapnutí PC sa ukáže ikona pri hodinách, z ktorej appku otvoríš aj ukončíš.': 'Inicio automático al iniciar sesión en Windows: la aplicación corrige sola su ruta en el registro al arrancar si moviste o actualizaste el exe, y al encender el PC aparece el icono junto al reloj, desde el que puedes abrir y cerrar la aplicación.',
 })

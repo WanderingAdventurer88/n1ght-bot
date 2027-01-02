@@ -1988,4 +1988,11 @@ TRANSLATIONS.update({
     'Testovacie uvítanie sa nepodarilo odoslať.': 'Testowego powitania nie udało się wysłać.',
     'Testovacia správa odoslaná do kanála oznámení.': 'Wiadomość testowa wysłana na kanał ogłoszeń.',
     'Testovaciu správu sa nepodarilo odoslať.': 'Wiadomości testowej nie udało się wysłać.',
+    '⏻ Ukončiť aplikáciu': '⏻ Zamknij aplikację',
+    'Naozaj ukončiť N1GHT Bot? Bot prestane bežať.': 'Na pewno zamknąć N1GHT Bot? Bot przestanie działać.',
+    'Aplikácia sa vypína…': 'Aplikacja się zamyka…',
+    'Otvoriť N1GHT Bot': 'Otwórz N1GHT Bot',
+    'Tlačidlo Ukončiť aplikáciu v Nastaveniach, appku vieš vypnúť aj odtiaľ.': 'Przycisk Zamknij aplikację w Ustawieniach, aplikację możesz wyłączyć także stamtąd.',
+    'Tray ikona pri hodinách naozaj funguje: je viditeľná od štartu appky, klik ju otvorí a pravý klik má Otvoriť a Ukončiť. X okno schová do tray a bot beží na pozadí, už sa nestane, že appka ostane na lište a vypnúť ide len cez Správcu úloh.': 'Ikona w trayu przy zegarze naprawdę działa: jest widoczna od startu aplikacji, kliknięcie ją otwiera, a prawy przycisk ma Otwórz i Zakończ. X ukrywa okno do traya i bot działa w tle, aplikacja nie zostanie już na pasku zadań bez możliwości zamknięcia inaczej niż przez Menedżera zadań.',
+    'Autostart po prihlásení do Windows: appka si pri štarte sama opraví cestu v registri, ak si exe presunul alebo aktualizoval, a po zapnutí PC sa ukáže ikona pri hodinách, z ktorej appku otvoríš aj ukončíš.': 'Autostart po zalogowaniu do Windows: aplikacja przy starcie sama poprawia ścieżkę w rejestrze, jeśli przeniosłeś lub zaktualizowałeś exe, a po włączeniu PC pojawi się ikona przy zegarze, z której otworzysz i zamkniesz aplikację.',
 })

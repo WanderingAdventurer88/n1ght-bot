@@ -113,7 +113,10 @@ DEFAULT_CONFIG: dict = {
                            "image_file": "", "color1": "#0a0a0c",
                            "color2": "#e11d48", "angle": 135},
             "update_notifications": True,
-            "minimize_to_tray": True},
+            "minimize_to_tray": True,
+            # None = ešte nenastavené v appke; desktop.heal_autostart
+            # vtedy rešpektuje existujúci Run kľúč vo Windowse.
+            "autostart": None},
     "platforms": {
         "kick": {"enabled": False, "channel": ""},
         "twitch": {"enabled": False, "channel": ""},

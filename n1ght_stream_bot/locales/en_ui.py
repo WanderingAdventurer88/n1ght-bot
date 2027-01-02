@@ -1468,4 +1468,11 @@ TRANSLATIONS.update({
     'Testovacie uvítanie sa nepodarilo odoslať.': 'Test welcome could not be sent.',
     'Testovacia správa odoslaná do kanála oznámení.': 'Test message sent to the announcement channel.',
     'Testovaciu správu sa nepodarilo odoslať.': 'Test message could not be sent.',
+    '⏻ Ukončiť aplikáciu': '⏻ Quit the app',
+    'Naozaj ukončiť N1GHT Bot? Bot prestane bežať.': 'Really quit N1GHT Bot? The bot will stop running.',
+    'Aplikácia sa vypína…': 'The app is shutting down…',
+    'Otvoriť N1GHT Bot': 'Open N1GHT Bot',
+    'Tlačidlo Ukončiť aplikáciu v Nastaveniach, appku vieš vypnúť aj odtiaľ.': 'A Quit the app button in Settings, so you can shut the app down from there too.',
+    'Tray ikona pri hodinách naozaj funguje: je viditeľná od štartu appky, klik ju otvorí a pravý klik má Otvoriť a Ukončiť. X okno schová do tray a bot beží na pozadí, už sa nestane, že appka ostane na lište a vypnúť ide len cez Správcu úloh.': 'The tray icon by the clock really works now: it is visible from app start, a click opens the app and right-click offers Open and Quit. X hides the window to the tray and the bot keeps running in the background, the app will no longer stay on the taskbar with no way to quit except Task Manager.',
+    'Autostart po prihlásení do Windows: appka si pri štarte sama opraví cestu v registri, ak si exe presunul alebo aktualizoval, a po zapnutí PC sa ukáže ikona pri hodinách, z ktorej appku otvoríš aj ukončíš.': 'Autostart after signing in to Windows: the app fixes its registry path by itself at start if you moved or updated the exe, and after turning the PC on the icon by the clock shows up, from which you can open and quit the app.',
 })
