@@ -2,6 +2,16 @@
 
 História zmien N1GHT Bot. Novinky nájdeš aj v appke v Nastaveniach v karte Čo je nové a vo vydaniach na GitHube.
 
+## 1.7.4
+
+### 🛠️ Opravené
+
+- Ikona na ploche, v Štarte a v pripnutom taskbare sa po aktualizácii obnoví sama na nové N1GHT logo bez pozadia, vrátane zástupcov zo starších verzií.
+
+### 🔄 Zmenené
+
+- Tray menu pri hodinách: pravý klik ukáže N1GHT Bot na otvorenie a pod tým Vypnúť.
+
 ## 1.7.3
 
 ### 🔄 Zmenené

@@ -13,11 +13,15 @@ Stiahnutý exe je zároveň inštalátor aj portable verzia:
 """
 from __future__ import annotations
 
+import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+log = logging.getLogger("n1ght-stream-bot")
 
 APP_NAME = "N1GHT Bot"
 EXE_NAME = "N1GHT-Bot.exe"
@@ -61,33 +65,195 @@ def should_offer_install(argv: list[str]) -> bool:
         looks_like_fresh_download(exe_path())
 
 
-def _shortcut_ps(target: Path, link: Path) -> str:
+def bundled_icon_path() -> Path | None:
+    """ICO pribalená v exe (PyInstaller datas), v zdrojákoch v koreni."""
+    candidates = []
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "n1ght-bot.ico")
+    candidates.append(Path(__file__).resolve().parent.parent
+                      / "n1ght-bot.ico")
+    candidates.append(exe_path().parent / "n1ght-bot.ico")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def versioned_icon_name(version: str) -> str:
+    safe = re.sub(r"[^0-9A-Za-z._-]+", "-", str(version or "current"))
+    return f"n1ght-bot-{safe.strip('.-') or 'current'}.ico"
+
+
+def ensure_versioned_icon(folder: Path, version: str) -> Path | None:
+    """Skopíruje aktuálnu ICO pod názvom s verziou vedľa exe.
+
+    Windows si ikonu zástupcu cachuje podľa cesty a indexu. Keď
+    zástupca ukazuje na ``N1GHT-Bot.exe,0`` a exe sa prepíše novou
+    verziou na tom istom mieste, plocha aj pripnutý taskbar môžu
+    donekonečna ukazovať starú ikonu (hlásené 2.1.2027). Nová
+    cesta ``n1ght-bot-1.7.4.ico`` cache obíde bez mazania celej
+    icon cache a bez reštartu Prieskumníka.
+    """
+    source = bundled_icon_path()
+    if source is None:
+        return None
+    folder = Path(folder)
+    destination = folder / versioned_icon_name(version)
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        if source.resolve() != destination.resolve():
+            # Rovnaká verzia = rovnaká ikona; prepísanie len keď
+            # chýba alebo sa líši veľkosť (poškodená kópia).
+            if not destination.is_file() or \
+                    destination.stat().st_size != source.stat().st_size:
+                shutil.copy2(source, destination)
+        return destination
+    except OSError:
+        log.exception("Verziovanú ikonu sa nepodarilo uložiť do %s.",
+                      folder)
+        return None
+
+
+def _shortcut_folders_ps() -> str:
+    # Známe priečinky cez Windows, nie natvrdo %USERPROFILE%\Desktop:
+    # plocha môže byť presmerovaná do OneDrive a zástupca vytvorený
+    # v starom priečinku používateľ vôbec nevidí.
     return (
-        "$s=(New-Object -ComObject WScript.Shell)."
-        f"CreateShortcut('{link}');"
-        f"$s.TargetPath='{target}';"
-        f"$s.WorkingDirectory='{target.parent}';"
-        f"$s.IconLocation='{target},0';$s.Save()")
+        "$desktop=[Environment]::GetFolderPath('Desktop');"
+        "$programs=[Environment]::GetFolderPath('Programs');"
+        "$pinned=Join-Path $env:APPDATA "
+        "'Microsoft\\Internet Explorer\\Quick Launch\\User Pinned\\TaskBar';"
+    )
 
 
-def create_shortcuts(target: Path) -> list[Path]:
-    made: list[Path] = []
-    home = Path.home()
-    places = [home / "Desktop",
-              home / "AppData" / "Roaming" / "Microsoft" / "Windows" /
-              "Start Menu" / "Programs"]
-    for folder in places:
-        try:
-            folder.mkdir(parents=True, exist_ok=True)
-            link = folder / f"{APP_NAME}.lnk"
-            subprocess.run(
-                ["powershell", "-NoProfile", "-Command",
-                 _shortcut_ps(target, link)],
-                check=True, capture_output=True, timeout=30)
-            made.append(link)
-        except Exception:
-            pass
+def _set_shortcut_ps(link_expr: str) -> str:
+    return (
+        f"$s=$shell.CreateShortcut({link_expr});"
+        "$s.TargetPath=$env:N1GHT_SHORTCUT_TARGET;"
+        "$s.WorkingDirectory=[IO.Path]::GetDirectoryName("
+        "$env:N1GHT_SHORTCUT_TARGET);"
+        "$s.IconLocation=$env:N1GHT_SHORTCUT_ICON + ',0';"
+        "$s.Description='N1GHT Bot';"
+        "$s.Save();"
+        "Write-Output $s.FullName;"
+    )
+
+
+def _run_shortcut_ps(script: str, target: Path,
+                     icon: Path) -> list[Path]:
+    env = dict(os.environ)
+    env["N1GHT_SHORTCUT_TARGET"] = str(target)
+    env["N1GHT_SHORTCUT_ICON"] = str(icon)
+    try:
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive",
+             "-Command", script],
+            check=True, capture_output=True, text=True,
+            timeout=30, env=env)
+    except Exception:
+        log.exception("Zástupcov N1GHT Bot sa nepodarilo obnoviť.")
+        return []
+    return [Path(line.strip()) for line in result.stdout.splitlines()
+            if line.strip()]
+
+
+def _notify_shell(paths: list[Path]) -> None:
+    """Povedz Prieskumníkovi, nech ikony prekreslí hneď."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        shell32 = ctypes.windll.shell32
+        # SHCNE_UPDATEITEM + SHCNF_PATHW pre každý zástupca,
+        # SHCNE_ASSOCCHANGED pre taskbar/Štart.
+        for path in paths:
+            shell32.SHChangeNotify(0x00002000, 0x0005,
+                                   ctypes.c_wchar_p(str(path)), None)
+        shell32.SHChangeNotify(0x08000000, 0x0000, None, None)
+    except Exception:
+        log.exception("Oznámenie Prieskumníkovi o ikonách zlyhalo.")
+
+
+def create_shortcuts(target: Path, icon: Path | None = None) -> list[Path]:
+    """Zástupcovia na ploche a v Štarte s verziovanou ikonou."""
+    target = Path(target)
+    icon = Path(icon) if icon else target
+    script = (
+        "$ErrorActionPreference='Stop';"
+        "$shell=New-Object -ComObject WScript.Shell;"
+        + _shortcut_folders_ps()
+        + "foreach($folder in @($desktop,$programs)){"
+          "if(-not $folder){continue};"
+          "New-Item -ItemType Directory -Force -Path $folder | Out-Null;"
+          "$link=Join-Path $folder 'N1GHT Bot.lnk';"
+        + _set_shortcut_ps("$link")
+        + "}"
+    )
+    made = _run_shortcut_ps(script, target, icon)
+    _notify_shell(made)
     return made
+
+
+def refresh_shortcuts(target: Path, icon: Path) -> list[Path]:
+    """Obnov existujúcich zástupcov vrátane pripnutého taskbaru.
+
+    Aktualizácia prepíše exe na mieste, ale zástupca na ploche,
+    v Štarte a najmä pripnutý odkaz v taskbare sú samostatné .lnk
+    súbory – samy sa neobnovia a Windows pri nich drží starú ikonu
+    aj starú cieľovú cestu. Obnovia sa len odkazy N1GHT Bot (podľa
+    názvu alebo cieľového exe), žiadny nový zástupca sa nevytvára,
+    takže portable používateľovi, ktorý si ikonu zmazal, sa
+    nevráti.
+    """
+    target, icon = Path(target), Path(icon)
+    script = (
+        "$ErrorActionPreference='SilentlyContinue';"
+        "$shell=New-Object -ComObject WScript.Shell;"
+        + _shortcut_folders_ps()
+        + "foreach($folder in @($desktop,$programs,$pinned)){"
+          "if(-not $folder -or -not (Test-Path -LiteralPath $folder))"
+          "{continue};"
+          "foreach($file in Get-ChildItem -LiteralPath $folder "
+          "-Filter '*.lnk' -File){"
+          "$old=$shell.CreateShortcut($file.FullName);"
+          "$targetName=[IO.Path]::GetFileName($old.TargetPath);"
+          "if($file.BaseName -ne 'N1GHT Bot' -and "
+          "$targetName -ne 'N1GHT-Bot.exe'){continue};"
+          "$link=$file.FullName;"
+        + _set_shortcut_ps("$link")
+        + "}}"
+    )
+    refreshed = _run_shortcut_ps(script, target, icon)
+    if refreshed:
+        log.info("Ikona obnovená v zástupcoch: %s",
+                 ", ".join(str(p) for p in refreshed))
+    _notify_shell(refreshed)
+    return refreshed
+
+
+def refresh_shortcut_icons(version: str) -> list[Path]:
+    """Pri štarte appky: verziovaná ikona + obnova zástupcov.
+
+    Beží len v zabalenom exe na Windowse. Ikona sa uloží vedľa exe
+    (alebo do dátového priečinka, keď je priečinok exe len na
+    čítanie, napr. MSIX), zástupcovia sa prepíšu na ňu a na
+    aktuálnu cestu exe.
+    """
+    if os.name != "nt" or not is_frozen():
+        return []
+    target = exe_path()
+    icon = ensure_versioned_icon(target.parent, version)
+    if icon is None:
+        try:
+            from .config import app_dir
+            icon = ensure_versioned_icon(app_dir(), version)
+        except Exception:
+            log.exception("Ikonu sa nepodarilo uložiť ani do dát.")
+    if icon is None:
+        # Bez ICO aspoň oprav cieľové cesty zástupcov na exe.
+        icon = target
+    return refresh_shortcuts(target, icon)
 
 
 def write_uninstaller(folder: Path) -> Path:
@@ -99,6 +265,8 @@ def write_uninstaller(folder: Path) -> Path:
         'del "%USERPROFILE%\\Desktop\\N1GHT Bot.lnk" >nul 2>&1\r\n'
         'del "%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\'
         'N1GHT Bot.lnk" >nul 2>&1\r\n'
+        'del "%APPDATA%\\Microsoft\\Internet Explorer\\Quick Launch\\'
+        'User Pinned\\TaskBar\\N1GHT Bot.lnk" >nul 2>&1\r\n'
         'reg delete "HKCU\\Software\\Microsoft\\Windows\\'
         'CurrentVersion\\Uninstall\\N1GHTBot" /f >nul 2>&1\r\n'
         "echo Hotovo. Priecinok s nastaveniami mozes zmazat rucne.\r\n"
@@ -106,7 +274,8 @@ def write_uninstaller(folder: Path) -> Path:
     return bat
 
 
-def register_uninstall(folder: Path, version: str) -> None:
+def register_uninstall(folder: Path, version: str,
+                       icon: Path | None = None) -> None:
     try:
         import winreg
         key = winreg.CreateKey(
@@ -118,7 +287,7 @@ def register_uninstall(folder: Path, version: str) -> None:
             "DisplayVersion": version,
             "Publisher": APP_NAME,
             "InstallLocation": str(folder),
-            "DisplayIcon": str(folder / EXE_NAME),
+            "DisplayIcon": str(icon or folder / EXE_NAME),
             "UninstallString": str(folder /
                                    "Odinštalovať N1GHT Bot.bat"),
         }
@@ -146,8 +315,13 @@ def install_to(folder: Path, version: str = "") -> Path:
         shutil.copy2(source, target)
     (folder / MARKER).write_text(version, encoding="utf-8")
     write_uninstaller(folder)
-    create_shortcuts(target)
-    register_uninstall(folder, version)
+    # Verziovaná ICO vedľa exe: zástupcovia na ploche, v Štarte aj
+    # pripnutý taskbar dostanú novú cestu ikony, takže Windows
+    # nemôže držať starú ikonu z cache (hlásené 2.1.2027).
+    icon = ensure_versioned_icon(folder, version) or target
+    create_shortcuts(target, icon)
+    refresh_shortcuts(target, icon)
+    register_uninstall(folder, version, icon)
     return target
 
 

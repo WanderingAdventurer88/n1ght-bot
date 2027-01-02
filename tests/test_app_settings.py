@@ -142,6 +142,14 @@ class DesktopWindowTests(unittest.TestCase):
         spec = (ROOT / "n1ght-bot.spec").read_text(encoding="utf-8")
         self.assertNotIn('"pystray"', spec)
 
+    def test_tray_menu_labels_exact(self):
+        # Ladislav 2.1.2027: pravý klik v tray = hore N1GHT Bot
+        # (otvorí), pod tým Vypnúť.
+        self.assertEqual(desktop._tray_labels(), ("N1GHT Bot", "Vypnúť"))
+        source = (ROOT / "n1ght_stream_bot" / "desktop.py").read_text(
+            encoding="utf-8")
+        self.assertIn("WM_SETICON", source)
+
     def test_quit_button_in_settings(self):
         self.assertIn("Ukončiť aplikáciu", INDEX)
         self.assertIn("quitApp()", INDEX)

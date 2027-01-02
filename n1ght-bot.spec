@@ -8,7 +8,10 @@ a = Analysis(
     ["main.py"],
     pathex=[],
     binaries=[],
-    datas=[("static", "static")],
+    # n1ght-bot.ico aj ako dáta: appka z nej pri štarte vyrobí
+    # verziovanú kópiu vedľa exe pre zástupcov (plocha, Štart,
+    # pripnutý taskbar), aby Windows nedržal starú ikonu z cache.
+    datas=[("static", "static"), ("n1ght-bot.ico", ".")],
     # Tray ikona je natívna cez Win32 (desktop.py), pystray
     # netreba – v CI sa neinštaluje a v exe nikdy nebola.
     hiddenimports=["webview",

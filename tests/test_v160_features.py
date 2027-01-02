@@ -38,7 +38,7 @@ class FeedbackTest(unittest.TestCase):
             data = extras.feedback_export(base).decode()
             self.assertNotIn("abc123secret", data)
             self.assertNotIn("heslo123", data)
-            self.assertIn("1.7.3", data)
+            self.assertIn("1.7.4", data)
 
 
 class TikTokTest(unittest.TestCase):

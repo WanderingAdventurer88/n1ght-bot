@@ -20,6 +20,17 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
 
 PATCH_NOTES: list[dict] = [
     {
+        "version": "1.7.4",
+        "added": [],
+        "fixed": [
+            "Ikona na ploche, v Štarte a v pripnutom taskbare sa po aktualizácii obnoví sama na nové N1GHT logo bez pozadia, vrátane zástupcov zo starších verzií.",
+        ],
+        "changed": [
+            "Tray menu pri hodinách: pravý klik ukáže N1GHT Bot na otvorenie a pod tým Vypnúť.",
+        ],
+        "removed": [],
+    },
+    {
         "version": "1.7.3",
         "added": [],
         "fixed": [],

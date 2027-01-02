@@ -99,6 +99,14 @@ def main() -> None:
         # Autostart po prihlásení: prepíš Run kľúč na aktuálnu
         # cestu exe, ak appku používateľ presunul/aktualizoval.
         desktop.heal_autostart()
+        # Ikona na ploche, v Štarte a v pripnutom taskbare:
+        # zástupcovia sú samostatné .lnk a po prepísaní exe
+        # držia starú ikonu z Windows cache. Obnov ich na
+        # verziovanú ICO vedľa exe (na pozadí, štart nečaká).
+        threading.Thread(
+            target=installer.refresh_shortcut_icons,
+            args=(__version__,), name="n1ght-shortcut-icons",
+            daemon=True).start()
     secrets_store.load_into_environ()
     from n1ght_stream_bot.bot import N1ghtStreamBot
     from n1ght_stream_bot.dashboard import serve, serve_in_thread

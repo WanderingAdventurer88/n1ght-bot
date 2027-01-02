@@ -1991,3 +1991,5 @@ TRANSLATIONS.update({
 })
 
 TRANSLATIONS.update({'Ikona aplikácie je čisto N1GHT logo bez pozadia: priehľadná v exe, tray pri hodinách, okne aj dashboarde.': 'Ikona aplikace je čistě logo N1GHT bez pozadí: průhledná v exe, v tray u hodin, v okně i v dashboardu.'})
+
+TRANSLATIONS.update({'Ikona na ploche, v Štarte a v pripnutom taskbare sa po aktualizácii obnoví sama na nové N1GHT logo bez pozadia, vrátane zástupcov zo starších verzií.': 'Ikona na ploše, ve Startu a v připnutém taskbaru se po aktualizaci sama obnoví na nové logo N1GHT bez pozadí, včetně zástupců ze starších verzí.', 'Tray menu pri hodinách: pravý klik ukáže N1GHT Bot na otvorenie a pod tým Vypnúť.': 'Tray menu u hodin: pravý klik ukáže N1GHT Bot pro otevření a pod ním Vypnout.', 'Vypnúť': 'Vypnout'})

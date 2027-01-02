@@ -51,15 +51,16 @@ def _minimize_enabled() -> bool:
 
 
 def _tray_labels() -> tuple[str, str]:
-    """Popisky tray menu v jazyku appky."""
+    """Popisky tray menu presne podľa Ladislava (2.1.2027):
+    hore „N1GHT Bot“ (klik = otvoriť appku), pod tým „Vypnúť“.
+    Názov appky sa neprekladá, Vypnúť áno."""
     try:
         from . import i18n
         from .config import load_config
         lang = (load_config().get("app") or {}).get("language", "sk")
-        return (i18n.t("Otvoriť N1GHT Bot", lang),
-                i18n.t("Ukončiť", lang))
+        return "N1GHT Bot", i18n.t("Vypnúť", lang)
     except Exception:
-        return "Otvoriť N1GHT Bot", "Ukončiť"
+        return "N1GHT Bot", "Vypnúť"
 
 
 class _NativeTray:
@@ -166,8 +167,8 @@ class _NativeTray:
         menu = user32.CreatePopupMenu()
         if not menu:
             return
+        # Presne dve položky pod sebou: N1GHT Bot, pod tým Vypnúť.
         user32.AppendMenuW(menu, 0, self._ID_OPEN, open_label)
-        user32.AppendMenuW(menu, 0x0800, 0, None)  # oddeľovač
         user32.AppendMenuW(menu, 0, self._ID_QUIT, quit_label)
         point = wintypes.POINT()
         user32.GetCursorPos(ctypes.byref(point))
@@ -363,6 +364,122 @@ def _start_tray(window) -> bool:
     return start_tray(_open, _quit)
 
 
+_window_icon_handles: list = []
+
+
+def _load_window_icons():
+    """Malá a veľká ikona okna z pribalenej ICO / exe."""
+    import ctypes
+    user32, shell32 = ctypes.windll.user32, ctypes.windll.shell32
+    user32.LoadImageW.restype = ctypes.c_void_p
+    shell32.ExtractIconW.restype = ctypes.c_void_p
+    candidates = []
+    try:
+        from . import installer
+        bundled = installer.bundled_icon_path()
+        if bundled:
+            candidates.append(bundled)
+    except Exception:
+        pass
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "n1ght-bot.ico")
+    candidates.append(Path(__file__).resolve().parent.parent
+                      / "n1ght-bot.ico")
+    small = big = None
+    for candidate in candidates:
+        if candidate.is_file():
+            # IMAGE_ICON=1, LR_LOADFROMFILE=0x10
+            small = user32.LoadImageW(None, str(candidate), 1,
+                                      16, 16, 0x0010)
+            big = user32.LoadImageW(None, str(candidate), 1,
+                                    48, 48, 0x0010)
+            if small or big:
+                break
+    if not small and getattr(sys, "frozen", False):
+        icon = shell32.ExtractIconW(None, sys.executable, 0)
+        if icon and int(icon) > 1:
+            small = big = icon
+    handles = [h for h in (small, big) if h]
+    _window_icon_handles.extend(handles)
+    return small, big
+
+
+def _apply_window_icon_once() -> bool:
+    """Nastav ikonu natívneho okna (taskbar bežiacej appky).
+
+    Okno pywebview nemá icon parameter (v 1.1.0 okno zabil), takže
+    taskbar si berie ikonu z exe cez Windows cache a po aktualizácii
+    môže ukazovať starú. WM_SETICON + trieda okna ju nastavia
+    priamo, bez cache.
+    """
+    if os.name != "nt":
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    found: list[int] = []
+    pid = os.getpid()
+
+    enum_proc = ctypes.WINFUNCTYPE(
+        wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def _enum(hwnd, _lparam):
+        if not user32.IsWindowVisible(hwnd):
+            return True
+        owner = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value != pid:
+            return True
+        length = user32.GetWindowTextLengthW(hwnd)
+        if length <= 0:
+            return True
+        buffer = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buffer, length + 1)
+        if buffer.value == "N1GHT Bot":
+            found.append(hwnd)
+            return False
+        return True
+
+    callback = enum_proc(_enum)
+    user32.EnumWindows(callback, 0)
+    if not found:
+        return False
+    small, big = _load_window_icons()
+    if not small and not big:
+        return False
+    hwnd = found[0]
+    # WM_SETICON=0x0080, ICON_SMALL=0, ICON_BIG=1;
+    # GCLP_HICON=-14, GCLP_HICONSM=-34.
+    if small:
+        user32.SendMessageW(hwnd, 0x0080, 0, small)
+        user32.SetClassLongPtrW(hwnd, -34, small)
+    if big:
+        user32.SendMessageW(hwnd, 0x0080, 1, big)
+        user32.SetClassLongPtrW(hwnd, -14, big)
+    log.info("Ikona okna a taskbaru nastavená priamo cez Win32.")
+    return True
+
+
+def _apply_window_icon() -> None:
+    """Skúšaj nastaviť ikonu okna, kým HWND nevznikne (max ~10 s)."""
+    if os.name != "nt":
+        return
+
+    def _worker():
+        for _ in range(50):
+            try:
+                if _apply_window_icon_once():
+                    return
+            except Exception:
+                log.exception("Ikonu okna sa nepodarilo nastaviť.")
+                return
+            time.sleep(0.2)
+
+    threading.Thread(target=_worker, name="n1ght-window-icon",
+                     daemon=True).start()
+
+
 def open_window(url: str, minimize_to_tray: bool = True) -> bool:
     ok, _intentional = open_window_ex(url, minimize_to_tray)
     return ok
@@ -394,6 +511,7 @@ def open_window_ex(url: str, minimize_to_tray: bool = True):
         # ukončiť. Keď sa nepodarí, X appku normálne ukončí
         # (nesmie ostať bežať bez okna aj bez tray ikony).
         tray_ok = _start_tray(window)
+        _apply_window_icon()
         if not tray_ok:
             log.warning("Tray ikona nie je dostupná, X appku "
                         "ukončí.")
